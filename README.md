@@ -1,128 +1,182 @@
 # etl_GDT
 
-ETL pipeline: **Google Drive (xlsx) -> Apache Hop -> Supabase Postgres**.
+ETL pipeline: **Google Drive (xlsx) -> Apache Hop -> Supabase Postgres**, plus a
+read-only Flask API.
 
-- Source: `googledrive:///etl/sample_data_dirty.xlsx` (3 sheets: customers, products, orders)
-- Ingest: Apache Hop 2.19+ (Excel input, one branch per sheet)
-- Target: Supabase Postgres (session pooler, port 5432, SSL)
-- Cleaning: dedupe, normalize, FK checks, quality flags, upsert by PK
-
-## One-shot flow (everything inside Apache Hop)
-
-`workflows/etl_drive_to_db.hwf`:
+The default flow is **incremental**:
 
 ```
-Start
-  -> Init staging schema       (Hop SQL action: sql/init/01_staging.sql)
-  -> Load staging from Drive   (pipeline: read xlsx -> stg_customers/products/orders)
-  -> Validate and upsert to DB (Hop Shell action: cleaning/clean.py)
-  -> Success
+Drive xlsx
+  -> Hop COPY_FILES -> data/incoming/source_raw.xlsx
+  -> Hop Shell: cleaning/incremental.py --stage ingest
+       read workbook -> resolve headers -> stg/etl_input_rows -> etl_delta_log
+  -> Hop Shell: cleaning/incremental.py --stage apply
+       clean changed rows -> update only changed columns -> soft-delete missing IDs
+       -> refresh snapshot -> etl_run_log
+  -> SQL: security/views -> log success
 ```
 
-Run it:
+The legacy full-reload flow is kept as a fallback:
+
+- `workflows/etl_drive_to_db_full.hwf`
+- `workflows/etl_local_to_db_full.hwf`
+- `cleaning/clean.py` (shares cleaning rules with `cleaning/transform.py`)
+
+## What "incremental" means here
+
+Every source row has a stable ID (`customer_id`, `product_id`, `order_id`).
+`etl_source_snapshot` stores the last source payload for each ID, so a run can
+tell exactly what changed:
+
+| Source change | Behaviour |
+|---|---|
+| One cell edited | `update` only that column; other columns are not written |
+| New row | `insert` only that row |
+| Deleted row | `deleted_at = now()` (soft delete); safety abort above 10% missing IDs |
+| New column | column added as `text`, recorded in `etl_schema_drift` / `etl_column_mapping`, backfilled |
+| Renamed column | alias / fuzzy header match; no new target column |
+| Reordered columns | matched by header name, not position |
+| Duplicate ID | most populated row wins; other rows go to `etl_rejects` |
+| Missing/blank ID | row goes to `etl_rejects`, run continues |
+| Duplicate/no-change run | no target rows written |
+
+Cleaning still happens before every write, so formatting-only changes are
+detected by comparing the cleaned row with the database row and do not produce
+an update.
+
+`config/mapping.yml` is the reviewed source -> target contract. The resolver
+extends it at runtime with columns discovered in the database
+(`etl_column_mapping`), and can auto-add genuinely new source columns.
+
+## Quick start
 
 ```bash
-# macOS / Linux (Drive -> Supabase)
+# Drive -> Supabase, incremental (scheduled 02:00 inside Hop)
 /Users/minhduc/Documents/WorkSpace/etl_GDT_tools/bin/run-workflow.sh
 
-# local xlsx (no Google Drive), for testing
+# local xlsx -> Supabase, incremental (no Drive)
 /Users/minhduc/Documents/WorkSpace/etl_GDT_tools/bin/run-workflow.sh --local
+
+# full reload fallback
+/Users/minhduc/Documents/WorkSpace/etl_GDT_tools/bin/run-workflow.sh --full
+/Users/minhduc/Documents/WorkSpace/etl_GDT_tools/bin/run-workflow.sh --local --full
 ```
 
-Open it in the GUI:
+The workflow `Start` action has `Repeat` enabled, daily at 02:00
+(`doNotWaitOnFirstExecution=N`). `hop-run` stays alive between runs.
+
+Open the GUI:
 
 ```bash
 /Users/minhduc/Documents/WorkSpace/etl_GDT_tools/bin/open-gui.sh workflows/etl_drive_to_db.hwf
 ```
 
-The validation/cleaning step runs `cleaning/clean.py` via a Hop Shell action.
-Staging keeps the raw rows; validation runs immediately after, before the upsert into
-`customers` / `products` / `orders`.
+## Database setup
 
-### What happens, step by step
+For a fresh database, run these once (the workflow also runs them idempotently):
 
-1. **Start** (`workflows/etl_drive_to_db.hwf`) — has `Repeat` enabled, Daily 02:00 (in-Hop schedule).
-2. **Init staging schema** — runs `sql/init/01_staging.sql` on Supabase, so the three
-   `stg_*` tables exist (idempotent, safe to re-run).
-3. **Init logging schema** — runs `sql/init/03_logging.sql`, creating `etl_run_log` and
-   `etl_rejects` if missing.
-4. **Load staging from Drive** — pipeline `pipelines/drive/02_drive_to_supabase.hpl` reads
-   the 3 sheets of the xlsx from Google Drive and inserts every raw row into
-   `stg_customers`, `stg_products`, `stg_orders` (all text, no cleaning yet).
-5. **Validate and upsert** — Hop Shell action calls `cleaning/clean.py`:
-   - reads the `stg_*` tables into pandas;
-   - dedupes, trims/normalizes names, emails, phones, cities, countries, dates;
-   - checks FKs (`customer_id`, `product_id`), quantity, future dates, price mismatch;
-   - upserts into `customers` / `products` / `orders` by primary key;
-   - refreshes the `v_orders_clean` and `v_data_quality` views.
-6. **Apply security** — runs `sql/init/06_security.sql` (RLS, policies, indexes, FKs).
-7. **Log success** — appends one row to `etl_run_log` with row counts.
-8. **Success** — workflow ends; if `Repeat` is on, `hop-run` stays alive until the next 02:00.
+```text
+sql/init/01_staging.sql       stg_* staging tables
+sql/init/02_target.sql        customers/products/orders + deleted_at
+sql/init/03_logging.sql       etl_run_log / etl_rejects + counters
+sql/init/06_security.sql      RLS, FKs, views
+sql/init/07_incremental.sql   snapshot, delta, drift, mapping, current run
+sql/init/04_api.sql           API role/policies (if used)
+```
 
-Any step failure jumps to **Log failure** (writes a `failed` row to `etl_run_log`) and then
-**Abort**. The API reads only the **clean** tables, so consumers never see staging rows.
+For an existing database, the `alter table ... add column if not exists`
+statements in those files are safe to re-run.
 
-## Quick start
-```powershell
-cd C:\Users\minhd\Documents\Hop\default
-copy .env.example .env   # fill in Supabase + Drive values
-.\bin\windows\run.ps1 -Pipeline pipelines\drive\01_check_drive.hpl
+## Testing on a separate schema
+
+Do not apply the local sample workbook to `public` when Drive contains different
+data. Create a clone schema and point the incremental job at it:
+
+```bash
+python3 - <<'PY'
+# create schema, clone public target tables, then:
+#   python3 cleaning/incremental.py \
+#     --source data/incoming/test.xlsx --stage all --schema etl_test --finalize
+PY
+```
+
+Useful checks:
+
+```sql
+select run_id, status, rows_read, rows_inserted, rows_updated, rows_deleted,
+       rows_unchanged, rows_rejected, schema_changes, error_message
+  from etl_test.etl_run_log order by run_id desc;
+
+select entity, record_id, action, status, changed_columns
+  from etl_test.etl_delta_log order by delta_id desc;
+
+select entity, status, source_column, target_column
+  from etl_test.etl_schema_drift order by drift_id desc;
+```
+
+Unit tests (no database needed):
+
+```bash
+python3 -m pytest -q tests
 ```
 
 ## Read API
 
-Flask API over the clean Supabase tables, for other systems to fetch data.
+Flask + psycopg2, read-only.
 
 ```bash
-# start in background
 /Users/minhduc/Documents/WorkSpace/etl_GDT_tools/bin/run-api.sh --daemon
-
-# stop
 /Users/minhduc/Documents/WorkSpace/etl_GDT_tools/bin/stop-api.sh
 ```
 
 Base URL: `http://127.0.0.1:8000` (change `API_HOST` / `API_PORT` in `.env`).
-Swagger-style index: `GET /`.
+If `API_KEY` is set, send `X-API-Key`.
 
 | Method | Path | Description |
 |---|---|---|
-| GET | `/health` | API + DB health |
-| GET | `/api/v1/summary` | customer/product/order counts, revenue, latest ETL run |
-| GET | `/api/v1/customers` | list (`limit`, `offset`, `q`, `status`, `country`) |
-| GET | `/api/v1/customers/<id>` | one customer + latest 100 orders |
-| GET | `/api/v1/products` | list (`limit`, `offset`, `q`, `category`, `currency`) |
-| GET | `/api/v1/products/<id>` | one product + latest 100 orders |
-| GET | `/api/v1/orders` | list (`limit`, `offset`, `customer_id`, `product_id`, `status`, `from`, `to`) |
+| GET | `/health` | API + DB health (public) |
+| GET | `/api/v1/summary` | active counts, revenue, latest run |
+| GET | `/api/v1/customers` | list (`limit`, `offset`, `q`, `status`, `country`, `include_deleted`) |
+| GET | `/api/v1/customers/<id>` | one customer + active orders |
+| GET | `/api/v1/products` | list (`limit`, `offset`, `q`, `category`, `currency`, `include_deleted`) |
+| GET | `/api/v1/products/<id>` | one product + active orders |
+| GET | `/api/v1/orders` | list (`limit`, `offset`, `customer_id`, `product_id`, `status`, `from`, `to`, `include_deleted`) |
 | GET | `/api/v1/orders/<id>` | one order + customer + product |
 | GET | `/api/v1/order-details` | joined orders + customers + products |
-| GET | `/api/v1/etl/runs` | ETL run history |
+| GET | `/api/v1/etl/runs` | run history with incremental counters |
+| GET | `/api/v1/etl/deltas` | delta plan (`entity`, `action`, `status`, `batch_id`) |
+| GET | `/api/v1/etl/schema-drift` | added/removed/renamed/unmapped columns |
+| GET | `/api/v1/etl/rejects` | rejected rows (`batch_id`, `transform`) |
 
-Pagination: `limit` default 50, max 200; response `{"data": [...], "meta": {...}}`.
-If `API_KEY` is set in `.env`, send header `X-API-Key`.
+Soft-deleted rows are hidden by default; pass `include_deleted=1` to include
+them. Pagination is `limit` default 50 / max 200.
 
-Postman: import `api/etl_gdt.postman_collection.json`, then set the `apiKey`
-collection variable to the value in `.env`.
-
-Details: `api/README.md`.
-
-## Docs
-- `docs/architecture.md` - flow and components
-- `docs/mapping.md` - source -> staging -> prod mapping and rules
-- `docs/runbook.md` - run, schedule, trigger, monitor, rollback
+Postman: import `api/etl_gdt.postman_collection.json` and set the `apiKey`
+collection variable. See `api/README.md`.
 
 ## Logs
 
-- CLI (`run-workflow.sh`): `logs/run_YYYYMMDD_HHMMSS.log`
-- GUI (press Run): `logs/executions/<uuid>/workflow-log.txt` (or `pipeline-log.txt`)
-- API (`run-api.sh --daemon`): `logs/api_YYYYMMDD_HHMMSS.log`, PID in `logs/api.pid`
-- Newest log path: `/Users/minhduc/Documents/WorkSpace/etl_GDT_tools/bin/last-log.sh`
-- Copy newest to `logs/last-run.log`: `/Users/minhduc/Documents/WorkSpace/etl_GDT_tools/bin/last-log.sh --copy`
+- Hop CLI: `logs/run_YYYYMMDD_HHMMSS.log`
+- Hop GUI: `logs/executions/<uuid>/workflow-log.txt`
+- Daemon: `logs/daemon_YYYYMMDD_HHMMSS.log`
+- API daemon: `logs/api_YYYYMMDD_HHMMSS.log`
+- Newest log: `/Users/minhduc/Documents/WorkSpace/etl_GDT_tools/bin/last-log.sh`
+- Copy newest: `/Users/minhduc/Documents/WorkSpace/etl_GDT_tools/bin/last-log.sh --copy`
 
-## Status
-- Drive -> Supabase flow runs end-to-end: 43 customers / 27 products / 73 orders read;
-  39 / 25 / 70 rows upserted after cleaning.
-- Google OAuth app is in Testing mode, so the refresh token expires about every 7 days
-  and needs re-authentication.
-- `etl_run_log` is written by the workflow on every successful run.
-- `etl_rejects` exists but row-level rejects are not yet wired into the workflow.
-- Supabase connection metadata uses `${SUPABASE_*}` placeholders; real values come from `.env`.
+## Operational notes
+
+- **Manual runs**: the daemon holds `/tmp/etl_gdt_workflow.lock`, so stop it
+  first (`stop-daemon.sh`) before running `run-workflow.sh` by hand.
+- **Rollback**: switch to `--full` to rebuild from the source workbook. The
+  full flow upserts every row, clears `deleted_at` for rows present again, and
+  soft-deletes rows that disappeared.
+- **Delete guard**: an incremental run aborts if more than 10% of known IDs
+  disappear; this catches a truncated/wrong source file. Override with
+  `settings.max_delete_ratio` in `config/mapping.yml`.
+- **Duplicates**: duplicates are rejected into `etl_rejects`; the row with the
+  most populated fields wins (later source row on a tie).
+- **New columns**: added as `text` and backfilled. Change the type in
+  `config/mapping.yml` and run the full fallback if a typed column is required.
+- **Google OAuth**: the OAuth app is still in Testing mode, so the refresh token
+  may expire about every 7 days and needs re-authentication.
+- Rotate `API_KEY` before exposing the API publicly (`openssl rand -hex 32`).

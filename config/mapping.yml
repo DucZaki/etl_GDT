@@ -1,0 +1,130 @@
+# =============================================================================
+# mapping.yml - source columns -> target columns
+#
+# The resolver matches headers by normalized name (case/space/underscore
+# insensitive) and by alias.  New source columns can be added automatically
+# when settings.auto_add_columns is true.
+# =============================================================================
+version: 1
+
+settings:
+  schema: public
+  # add: add the new source column to the target table as text
+  # warn: keep it in staging only and log a warning
+  # fail: abort the run
+  unknown_column_policy: add
+  auto_add_columns: true
+  # fail: abort if a required source column is missing
+  # warn: continue with nulls
+  missing_required_policy: fail
+  # soft: set deleted_at, hard: delete the row (FKs make hard delete unsafe)
+  delete_mode: soft
+  # abort if more than this share of the known IDs disappears from the source
+  max_delete_ratio: 0.10
+  # when a new column is added, fill it for existing rows too
+  backfill_new_columns: true
+
+datasets:
+  customers:
+    table: customers
+    sheet_aliases: [customers, customer, khach_hang, khachhang]
+    id_column: customer_id
+    derived: [is_email_valid]
+    columns:
+      - target: customer_id
+        type: text
+        required: true
+        aliases: [customerid, customer_id, ma_kh, makh, ma_khach_hang, makhachhang]
+      - target: full_name
+        type: text
+        aliases: [fullname, full_name, ho_ten, hoten, ten_khach_hang, tenkhachhang]
+      - target: email
+        type: text
+        aliases: [email, e_mail, mail]
+      - target: phone
+        type: text
+        aliases: [phone, sdt, so_dien_thoai, sodienthoai, dien_thoai, dienthoai]
+      - target: city
+        type: text
+        aliases: [city, thanh_pho, thanhpho, tinh_thanh, tinhtinh]
+      - target: country
+        type: text
+        aliases: [country, quoc_gia, quocgia]
+      - target: signup_date
+        type: date
+        aliases: [signupdate, signup_date, ngay_dang_ky, ngaydangky]
+      - target: status
+        type: text
+        aliases: [status, trang_thai, trangthai]
+      - target: gender
+        type: text
+        aliases: [gender, gioi_tinh, gioitinh]
+
+  products:
+    table: products
+    sheet_aliases: [products, product, san_pham, sanpham]
+    id_column: product_id
+    derived: []
+    columns:
+      - target: product_id
+        type: text
+        required: true
+        aliases: [productid, product_id, ma_sp, masp, ma_san_pham, masanpham]
+      - target: product_name
+        type: text
+        aliases: [productname, product_name, ten_sp, tensp, ten_san_pham, tensanpham]
+      - target: category
+        type: text
+        aliases: [category, danh_muc, danhmuc, nhom_hang, nhomhang]
+      - target: unit_price
+        type: numeric
+        aliases: [unitprice, unit_price, don_gia, dongia, gia, price]
+      - target: currency
+        type: text
+        aliases: [currency, tien_te, tiente, don_vi_tien, donvitien]
+      - target: stock
+        type: integer
+        aliases: [stock, ton_kho, tonkho, so_luong_ton, soluongton]
+      - target: updated_at
+        type: date
+        aliases: [updatedat, updated_at, ngay_cap_nhat, ngaycapnhat]
+
+  orders:
+    table: orders
+    sheet_aliases: [orders, order, don_hang, donhang]
+    id_column: order_id
+    derived:
+      - is_customer_valid
+      - is_product_valid
+      - is_quantity_valid
+      - is_future_date
+      - price_mismatch
+    columns:
+      - target: order_id
+        type: text
+        required: true
+        aliases: [orderid, order_id, ma_dh, madh, ma_don_hang, madonhang]
+      - target: customer_id
+        type: text
+        aliases: [customerid, customer_id, ma_kh, makh, ma_khach_hang, makhachhang]
+      - target: product_id
+        type: text
+        aliases: [productid, product_id, ma_sp, masp, ma_san_pham, masanpham]
+      - target: quantity
+        type: integer
+        aliases: [quantity, so_luong, soluong, qty]
+      - target: unit_price
+        type: numeric
+        aliases: [unitprice, unit_price, don_gia, dongia, gia, price]
+      - target: order_date
+        type: date
+        aliases: [orderdate, order_date, ngay_dat, ngaydat, ngay_dat_hang, ngaydathang]
+      - target: status
+        type: text
+        aliases: [status, trang_thai, trangthai]
+      - target: payment_method
+        type: text
+        aliases: [paymentmethod, payment_method, phuong_thuc_tt, phuongthuctt, thanh_toan, thanhtoan]
+      - target: shipping_city
+        type: text
+        aliases: [shippingcity, shipping_city, thanh_pho_giao, thanhphogiao, noi_giao, noigiao]

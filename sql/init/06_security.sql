@@ -4,18 +4,26 @@
 -- ============================================================================
 
 -- --- enable RLS on every public table --------------------------------------
-alter table public.customers     enable row level security;
-alter table public.products      enable row level security;
-alter table public.orders        enable row level security;
-alter table public.stg_customers enable row level security;
-alter table public.stg_products  enable row level security;
-alter table public.stg_orders     enable row level security;
-alter table public.etl_run_log   enable row level security;
-alter table public.etl_rejects   enable row level security;
+alter table public.customers        enable row level security;
+alter table public.products         enable row level security;
+alter table public.orders           enable row level security;
+alter table public.stg_customers    enable row level security;
+alter table public.stg_products     enable row level security;
+alter table public.stg_orders       enable row level security;
+alter table public.etl_run_log      enable row level security;
+alter table public.etl_rejects      enable row level security;
+alter table public.etl_input_rows   enable row level security;
+alter table public.etl_source_file  enable row level security;
+alter table public.etl_source_snapshot enable row level security;
+alter table public.etl_delta_log    enable row level security;
+alter table public.etl_schema_drift enable row level security;
+alter table public.etl_column_mapping enable row level security;
+alter table public.etl_current_run  enable row level security;
 
 -- --- indexes on FK columns -------------------------------------------------
 create index if not exists idx_orders_customer_id on public.orders(customer_id);
 create index if not exists idx_orders_product_id  on public.orders(product_id);
+create index if not exists idx_orders_deleted_at  on public.orders(deleted_at);
 
 -- --- policies: anon read, authenticated CRUD on prod tables -----------------
 do $$
@@ -71,3 +79,39 @@ begin
       on delete set null;
   end if;
 end $$;
+
+-- --- clean views (soft-deleted rows are hidden) -----------------------------
+create or replace view public.v_orders_clean as
+select *
+  from public.orders
+ where deleted_at is null
+   and is_customer_valid
+   and is_product_valid
+   and is_quantity_valid
+   and not is_future_date;
+
+create or replace view public.v_data_quality as
+  select 'customers_total' as metric, count(*)::bigint as value
+    from public.customers where deleted_at is null
+  union all select 'customers_invalid_email', count(*)
+    from public.customers where deleted_at is null and not is_email_valid
+  union all select 'customers_missing_phone', count(*)
+    from public.customers where deleted_at is null and phone is null
+  union all select 'customers_missing_signup', count(*)
+    from public.customers where deleted_at is null and signup_date is null
+  union all select 'products_total', count(*)
+    from public.products where deleted_at is null
+  union all select 'products_missing_price', count(*)
+    from public.products where deleted_at is null and unit_price is null
+  union all select 'orders_total', count(*)
+    from public.orders where deleted_at is null
+  union all select 'orders_orphan_customer', count(*)
+    from public.orders where deleted_at is null and not is_customer_valid
+  union all select 'orders_orphan_product', count(*)
+    from public.orders where deleted_at is null and not is_product_valid
+  union all select 'orders_bad_quantity', count(*)
+    from public.orders where deleted_at is null and not is_quantity_valid
+  union all select 'orders_future_date', count(*)
+    from public.orders where deleted_at is null and is_future_date
+  union all select 'orders_price_mismatch', count(*)
+    from public.orders where deleted_at is null and price_mismatch;

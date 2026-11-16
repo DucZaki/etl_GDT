@@ -1,20 +1,23 @@
 -- ============================================================================
--- 04_log_run.sql  --  ghi 1 dong thanh cong vao etl_run_log (goi boi Hop workflow)
+-- 04_log_run.sql - close the run opened by cleaning/incremental.py
+-- The Python stage leaves status='running'; this step makes the workflow's
+-- final state explicit and keeps old manual runs working.
 -- ============================================================================
-insert into public.etl_run_log
-  (batch_id, pipeline_name, started_at, finished_at, status,
-   rows_read, rows_written, rows_rejected, triggered_by)
-values
-  (gen_random_uuid(),
-   'etl_to_db',
-   now(),
-   now(),
-   'success',
-   (select count(*) from public.stg_customers)
-     + (select count(*) from public.stg_products)
-     + (select count(*) from public.stg_orders),
-   (select count(*) from public.customers)
-     + (select count(*) from public.products)
-     + (select count(*) from public.orders),
-   0,
-   'workflow');
+update public.etl_run_log r
+   set status      = 'success',
+       finished_at = coalesce(r.finished_at, now()),
+       rows_read = coalesce(
+           nullif(r.rows_read, 0),
+           (select count(*) from public.etl_input_rows i where i.run_id = r.batch_id),
+           r.rows_read
+       ),
+       rows_written = coalesce(
+           nullif(r.rows_written, 0),
+           (select count(*) from public.etl_delta_log d
+             where d.batch_id = r.batch_id and d.status = 'applied'),
+           r.rows_written
+       ),
+       error_message = null
+  from public.etl_current_run c
+ where r.run_id = c.run_id
+   and r.status = 'running';

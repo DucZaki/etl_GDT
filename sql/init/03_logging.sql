@@ -26,6 +26,15 @@ create table if not exists public.etl_rejects (
     created_at    timestamptz not null default now()
 );
 
+-- Incremental-flow counters (safe on older installations).
+alter table public.etl_run_log add column if not exists rows_inserted bigint;
+alter table public.etl_run_log add column if not exists rows_updated bigint;
+alter table public.etl_run_log add column if not exists rows_deleted bigint;
+alter table public.etl_run_log add column if not exists rows_unchanged bigint;
+alter table public.etl_run_log add column if not exists schema_changes bigint;
+alter table public.etl_run_log add column if not exists source_file text;
+alter table public.etl_run_log add column if not exists source_hash text;
+
 create index if not exists idx_etl_run_log_batch on public.etl_run_log(batch_id);
 create index if not exists idx_etl_rejects_batch on public.etl_rejects(batch_id);
 

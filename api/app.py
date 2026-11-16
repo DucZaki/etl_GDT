@@ -89,6 +89,11 @@ def one(sql: str, params: tuple = ()) -> dict | None:
     return rows[0] if rows else None
 
 
+def include_deleted() -> bool:
+    """Soft-deleted rows are hidden unless include_deleted=1 is passed."""
+    return request.args.get("include_deleted", "").lower() in ("1", "true", "yes", "on")
+
+
 def paging() -> tuple[int, int]:
     try:
         limit = int(request.args.get("limit", 50))
@@ -185,7 +190,11 @@ def index():
                 "GET /api/v1/orders/<order_id>",
                 "GET /api/v1/order-details?limit=50&offset=0&q=&status=&customer_id=&product_id=&from=&to=",
                 "GET /api/v1/etl/runs?limit=20&offset=0",
+                "GET /api/v1/etl/deltas?limit=50&offset=0&entity=&action=&status=&batch_id=",
+                "GET /api/v1/etl/schema-drift?limit=50&offset=0&entity=&status=&severity=&batch_id=",
+                "GET /api/v1/etl/rejects?limit=50&offset=0&batch_id=&transform=",
             ],
+            "soft_delete": "list and detail endpoints hide deleted_at rows; pass include_deleted=1 to include them",
         }
     )
 
@@ -207,22 +216,26 @@ def summary():
     counts = one(
         """
         select
-          (select count(*) from public.customers) as customers,
-          (select count(*) from public.products) as products,
-          (select count(*) from public.orders) as orders,
-          (select coalesce(sum(line_total), 0) from public.orders) as revenue,
+          (select count(*) from public.customers where deleted_at is null) as customers,
+          (select count(*) from public.products where deleted_at is null) as products,
+          (select count(*) from public.orders where deleted_at is null) as orders,
+          (select coalesce(sum(line_total), 0) from public.orders
+            where deleted_at is null) as revenue,
           (select count(*) from public.orders
-             where is_customer_valid = false
+             where deleted_at is null
+               and (is_customer_valid = false
                 or is_product_valid = false
                 or is_quantity_valid = false
                 or is_future_date = true
-                or price_mismatch = true) as flagged_orders
+                or price_mismatch = true)) as flagged_orders
         """
     )
     last_run = one(
         """
         select run_id, batch_id, pipeline_name, started_at, finished_at, status,
-               rows_read, rows_written, rows_rejected, error_message, triggered_by
+               rows_read, rows_written, rows_inserted, rows_updated, rows_deleted,
+               rows_unchanged, rows_rejected, schema_changes, error_message,
+               triggered_by
           from public.etl_run_log
          order by run_id desc
          limit 1
@@ -236,13 +249,15 @@ def summary():
 # ---------------------------------------------------------------------------
 CUSTOMER_COLS = """
     customer_id, full_name, email, is_email_valid, phone, city, country,
-    signup_date, status, gender, loaded_at
+    signup_date, status, gender, loaded_at, deleted_at
 """
 
 
 @app.get("/api/v1/customers")
 def customers():
     where, params = [], []
+    if not include_deleted():
+        where.append("deleted_at is null")
     q = request.args.get("q", "").strip()
     if q:
         where.append("(customer_id ilike %s or full_name ilike %s or email ilike %s)")
@@ -262,8 +277,9 @@ def customers():
 
 @app.get("/api/v1/customers/<customer_id>")
 def customer(customer_id: str):
+    clause = "" if include_deleted() else " and deleted_at is null"
     row = one(
-        f"select {CUSTOMER_COLS} from public.customers where customer_id = %s",
+        f"select {CUSTOMER_COLS} from public.customers where customer_id = %s{clause}",
         (customer_id,),
     )
     if not row:
@@ -272,7 +288,7 @@ def customer(customer_id: str):
         """
         select order_id, order_date, status, quantity, unit_price, line_total
           from public.orders
-         where customer_id = %s
+         where customer_id = %s and deleted_at is null
          order by order_date desc nulls last
          limit 100
         """,
@@ -286,13 +302,15 @@ def customer(customer_id: str):
 # ---------------------------------------------------------------------------
 PRODUCT_COLS = """
     product_id, product_name, category, unit_price, currency, stock,
-    updated_at, loaded_at
+    updated_at, loaded_at, deleted_at
 """
 
 
 @app.get("/api/v1/products")
 def products():
     where, params = [], []
+    if not include_deleted():
+        where.append("deleted_at is null")
     q = request.args.get("q", "").strip()
     if q:
         where.append("(product_id ilike %s or product_name ilike %s)")
@@ -312,8 +330,9 @@ def products():
 
 @app.get("/api/v1/products/<product_id>")
 def product(product_id: str):
+    clause = "" if include_deleted() else " and deleted_at is null"
     row = one(
-        f"select {PRODUCT_COLS} from public.products where product_id = %s",
+        f"select {PRODUCT_COLS} from public.products where product_id = %s{clause}",
         (product_id,),
     )
     if not row:
@@ -322,7 +341,7 @@ def product(product_id: str):
         """
         select order_id, order_date, status, quantity, unit_price, line_total
           from public.orders
-         where product_id = %s
+         where product_id = %s and deleted_at is null
          order by order_date desc nulls last
          limit 100
         """,
@@ -338,12 +357,14 @@ ORDER_COLS = """
     order_id, customer_id, product_id, quantity, unit_price, line_total,
     order_date, status, payment_method, shipping_city,
     is_customer_valid, is_product_valid, is_quantity_valid, is_future_date,
-    price_mismatch, loaded_at
+    price_mismatch, loaded_at, deleted_at
 """
 
 
 def _order_filters() -> tuple[str, list]:
     where, params = [], []
+    if not include_deleted():
+        where.append("o.deleted_at is null")
     if customer_id := request.args.get("customer_id"):
         where.append("o.customer_id = %s")
         params.append(customer_id)
@@ -373,8 +394,9 @@ def orders():
 
 @app.get("/api/v1/orders/<order_id>")
 def order(order_id: str):
+    clause = "" if include_deleted() else " and o.deleted_at is null"
     row = one(
-        """
+        f"""
         select o.*,
                c.full_name as customer_name,
                c.email     as customer_email,
@@ -384,7 +406,7 @@ def order(order_id: str):
           from public.orders o
           left join public.customers c on c.customer_id = o.customer_id
           left join public.products  p on p.product_id  = o.product_id
-         where o.order_id = %s
+         where o.order_id = %s{clause}
         """,
         (order_id,),
     )
@@ -396,6 +418,8 @@ def order(order_id: str):
 @app.get("/api/v1/order-details")
 def order_details():
     where, params = [], []
+    if not include_deleted():
+        where.append("o.deleted_at is null")
     q = request.args.get("q", "").strip()
     if q:
         where.append(
@@ -452,7 +476,8 @@ def etl_runs():
     rows = query(
         """
         select run_id, batch_id, pipeline_name, started_at, finished_at, status,
-               rows_read, rows_written, rows_rejected, error_message, host,
+               rows_read, rows_written, rows_inserted, rows_updated, rows_deleted,
+               rows_unchanged, rows_rejected, schema_changes, error_message, host,
                triggered_by
           from public.etl_run_log
          order by run_id desc
@@ -463,6 +488,75 @@ def etl_runs():
     total_row = one("select count(*) as count from public.etl_run_log")
     total = int(total_row["count"]) if total_row else 0
     return list_response(rows, limit, offset, total)
+
+
+@app.get("/api/v1/etl/deltas")
+def etl_deltas():
+    where, params = [], []
+    if entity := request.args.get("entity"):
+        where.append("entity = %s")
+        params.append(entity)
+    if action := request.args.get("action"):
+        where.append("action = %s")
+        params.append(action)
+    if status := request.args.get("status"):
+        where.append("status = %s")
+        params.append(status)
+    if batch_id := request.args.get("batch_id"):
+        where.append("batch_id = %s")
+        params.append(batch_id)
+    clause = (" where " + " and ".join(where)) if where else ""
+    base = f"""
+        select delta_id, batch_id, entity, record_id, action, changed_columns,
+               status, error_message, created_at, applied_at
+          from public.etl_delta_log{clause}
+    """
+    count = f"select count(*) as count from public.etl_delta_log{clause}"
+    return paginate(base, count, params, "delta_id desc")
+
+
+@app.get("/api/v1/etl/schema-drift")
+def etl_schema_drift():
+    where, params = [], []
+    if entity := request.args.get("entity"):
+        where.append("entity = %s")
+        params.append(entity)
+    if status := request.args.get("status"):
+        where.append("status = %s")
+        params.append(status)
+    if severity := request.args.get("severity"):
+        where.append("severity = %s")
+        params.append(severity)
+    if batch_id := request.args.get("batch_id"):
+        where.append("batch_id = %s")
+        params.append(batch_id)
+    clause = (" where " + " and ".join(where)) if where else ""
+    base = f"""
+        select drift_id, batch_id, entity, source_column, target_column,
+               status, severity, sample_value, detected_at
+          from public.etl_schema_drift{clause}
+    """
+    count = f"select count(*) as count from public.etl_schema_drift{clause}"
+    return paginate(base, count, params, "drift_id desc")
+
+
+@app.get("/api/v1/etl/rejects")
+def etl_rejects():
+    where, params = [], []
+    if batch_id := request.args.get("batch_id"):
+        where.append("batch_id = %s")
+        params.append(batch_id)
+    if transform := request.args.get("transform"):
+        where.append("transform_name = %s")
+        params.append(transform)
+    clause = (" where " + " and ".join(where)) if where else ""
+    base = f"""
+        select reject_id, batch_id, pipeline_name, transform_name, reject_reason,
+               raw_payload, created_at
+          from public.etl_rejects{clause}
+    """
+    count = f"select count(*) as count from public.etl_rejects{clause}"
+    return paginate(base, count, params, "reject_id desc")
 
 
 # ---------------------------------------------------------------------------

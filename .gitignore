@@ -14,6 +14,12 @@ logs/
 *.tmp
 *.temp
 
+# ETL runtime files
+data/incoming/*
+!data/incoming/.gitkeep
+data/run/*
+!data/run/.gitkeep
+
 # Watcher state
 .drive_watch_state.json
 

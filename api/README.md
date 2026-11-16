@@ -39,7 +39,13 @@ API_PORT=8000
 | GET | `/api/v1/orders` | đơn hàng (`limit`, `offset`, `customer_id`, `product_id`, `status`, `from`, `to`) |
 | GET | `/api/v1/orders/<id>` | 1 đơn + thông tin khách + sản phẩm |
 | GET | `/api/v1/order-details` | join orders + customers + products (`q`, `status`, `customer_id`, `product_id`, `from`, `to`) |
-| GET | `/api/v1/etl/runs` | lịch sử chạy ETL (`limit`, `offset`) |
+| GET | `/api/v1/etl/runs` | lịch sử chạy ETL (`limit`, `offset`), gồm counters incremental |
+| GET | `/api/v1/etl/deltas` | delta plan (`entity`, `action`, `status`, `batch_id`) |
+| GET | `/api/v1/etl/schema-drift` | cột thêm/xóa/đổi tên/không map (`entity`, `status`, `severity`, `batch_id`) |
+| GET | `/api/v1/etl/rejects` | dòng bị từ chối (`batch_id`, `transform`) |
+
+Các endpoint list/detail mặc định ẩn bản ghi đã xóa mềm (`deleted_at`).
+Thêm `include_deleted=1` để xem cả bản ghi đã xóa.
 
 Phân trang mặc định `limit=50`, tối đa `200`. Response dạng:
 
@@ -59,6 +65,10 @@ curl "http://127.0.0.1:8000/api/v1/customers?limit=5&q=nguyen"
 curl "http://127.0.0.1:8000/api/v1/orders?status=completed&from=2024-01-01"
 curl "http://127.0.0.1:8000/api/v1/order-details?limit=10"
 curl "http://127.0.0.1:8000/api/v1/etl/runs?limit=5"
+curl "http://127.0.0.1:8000/api/v1/etl/deltas?limit=10&status=applied"
+curl "http://127.0.0.1:8000/api/v1/etl/schema-drift?limit=10"
+curl "http://127.0.0.1:8000/api/v1/etl/rejects?limit=10"
+curl "http://127.0.0.1:8000/api/v1/customers?include_deleted=1"
 ```
 
 Nếu đặt `API_KEY`:
@@ -70,7 +80,7 @@ curl -H "X-API-Key: secret" http://127.0.0.1:8000/api/v1/summary
 
 Bật/tắt trong `.env`:
 ```env
-API_KEY=eff6d90857c9cf57e0f06ca7c6fdf314497898ba8f47e601e4696e80c0ef3b3a
+API_KEY=<openssl rand -hex 32>
 ```
 
 - Tất cả endpoint `/api/v1/*` yêu cầu header `X-API-Key`.
@@ -101,7 +111,10 @@ Thứ tự test gợi ý:
 | 07 | Orders | `200`, lọc theo `status` |
 | 09 | Order details | `200`, có `customer_name` + `product_name` |
 | 10 | ETL runs | `200`, có lịch sử chạy |
-| 11 | Wrong key | `401`, `error: unauthorized` |
+| 11 | ETL deltas | `200`, có `changed_columns` |
+| 12 | ETL schema drift | `200`, có cột thay đổi |
+| 13 | ETL rejects | `200`, có dòng bị từ chối |
+| 14 | Wrong key | `401`, `error: unauthorized` |
 
 Lỗi thường gặp:
 - `401` → chưa điền `apiKey` hoặc key sai.
