@@ -2,18 +2,13 @@
 # Run:   docker compose -f docker/compose.yaml up
 FROM apache/hop:2.20.0
 
-# project lives in the image so it is reproducible; override with a bind mount in dev
-COPY . /opt/hop/projects/etl
+COPY --chown=hop:hop project-config.json /opt/hop/projects/etl/
+COPY --chown=hop:hop pipelines/drive/01_check_drive.hpl /opt/hop/projects/etl/pipelines/drive/
+COPY --chown=hop:hop metadata/pipeline-run-configuration/ /opt/hop/projects/etl/metadata/pipeline-run-configuration/
+COPY --chown=hop:hop metadata/execution-data-profile/ /opt/hop/projects/etl/metadata/execution-data-profile/
+COPY --chown=hop:hop metadata/execution-info-location/ /opt/hop/projects/etl/metadata/execution-info-location/
 
-ENV HOP_PROJECT_NAME=etl
-ENV HOP_PROJECT_HOME=/opt/hop/projects/etl
-ENV HOP_CONFIG_FOLDER=/opt/hop/.hop/config
-ENV HOP_AUDIT_FOLDER=/opt/hop/.hop/audit
-ENV HOP_IMPORT_ENVIRONMENT_VARIABLES=Y
-
-# Google Drive OAuth token + Supabase secrets are mounted at runtime, never baked in
-VOLUME ["/opt/hop/.hop", "/opt/hop/projects/etl/.env"]
-
-WORKDIR /opt/hop
-ENTRYPOINT ["/opt/hop/hop-run.sh"]
-CMD ["-j", "etl", "-f", "/opt/hop/projects/etl/pipelines/01_check_drive.hpl", "-r", "local", "-l", "BASIC"]
+ENV HOP_PROJECT_NAME=etl \
+    HOP_PROJECT_FOLDER=/opt/hop/projects/etl \
+    HOP_FILE_PATH=/opt/hop/projects/etl/pipelines/drive/01_check_drive.hpl \
+    HOP_RUN_CONFIG=local

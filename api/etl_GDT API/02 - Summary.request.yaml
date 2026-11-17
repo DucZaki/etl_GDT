@@ -1,0 +1,14 @@
+$kind: http-request
+description: So luong customers/products/orders, doanh thu, lan chay ETL gan nhat.
+url: "{{baseUrl}}/api/v1/summary"
+method: GET
+headers:
+  X-API-Key: "{{apiKey}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('200 OK', () => pm.response.to.have.status(200));
+      pm.test('co counts', () => pm.expect(pm.response.json()).to.have.property('counts'));
+      pm.test('co last_run', () => pm.expect(pm.response.json()).to.have.property('last_run'));
+    language: text/javascript
+order: 3000

@@ -1,0 +1,12 @@
+*
+!project-config.json
+!pipelines/
+!pipelines/drive/
+!pipelines/drive/01_check_drive.hpl
+!metadata/
+!metadata/execution-data-profile/
+!metadata/execution-data-profile/first-last.json
+!metadata/execution-info-location/
+!metadata/execution-info-location/local-audit.json
+!metadata/pipeline-run-configuration/
+!metadata/pipeline-run-configuration/local.json

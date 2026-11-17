@@ -1,0 +1,11 @@
+$kind: http-request
+name: ""
+url: http://127.0.0.1:8000/api/v1/customers?limit=50&offset=0&q=&status=&country=
+method: GET
+queryParams:
+  limit: "50"
+  offset: "0"
+  q: ""
+  status: ""
+  country: ""
+order: 1000

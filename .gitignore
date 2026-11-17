@@ -2,6 +2,8 @@
 .env
 .env.local
 *.secret
+client_secret*.json
+StoredCredential
 
 # Apache Hop local state
 .hop/
@@ -29,6 +31,7 @@ Desktop.ini
 .DS_Store
 
 # Python
+.venv/
 __pycache__/
 *.pyc
 

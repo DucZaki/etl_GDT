@@ -1,0 +1,5 @@
+$kind: http-request
+name: ""
+url: http://127.0.0.1:8000/api/v1/customers
+method: GET
+order: 1000

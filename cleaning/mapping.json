@@ -1,0 +1,63 @@
+{
+  "customers": {
+    "sheets": ["customers", "Khách hàng"],
+    "key": "customerid",
+    "required": ["customerid"],
+    "columns": {
+      "customerid": ["customer_id", "Mã khách hàng"],
+      "fullname": ["full_name", "Họ và tên", "Tên đầy đủ"],
+      "email": ["Email Address"],
+      "phone": ["Số điện thoại"],
+      "city": ["Thành phố"],
+      "country": ["Quốc gia"],
+      "signupdate": ["signup_date", "Ngày đăng ký"],
+      "status": ["Trạng thái"],
+      "gender": ["Giới tính"]
+    }
+  },
+  "products": {
+    "sheets": ["products", "Sản phẩm"],
+    "key": "productid",
+    "required": ["productid"],
+    "columns": {
+      "productid": ["product_id", "Mã sản phẩm"],
+      "productname": ["product_name", "Tên sản phẩm"],
+      "category": ["Danh mục"],
+      "unitprice": ["unit_price", "Đơn giá"],
+      "currency": ["Tiền tệ"],
+      "stock": ["Tồn kho"],
+      "updatedat": ["updated_at", "Ngày cập nhật"]
+    }
+  },
+  "orders": {
+    "sheets": ["orders", "Đơn hàng"],
+    "key": "orderid",
+    "required": ["orderid", "customerid", "productid", "quantity", "unitprice", "orderdate"],
+    "columns": {
+      "orderid": ["order_id", "Mã đơn hàng"],
+      "customerid": ["customer_id", "Mã khách hàng"],
+      "productid": ["product_id", "Mã sản phẩm"],
+      "quantity": ["Số lượng"],
+      "unitprice": ["unit_price", "Đơn giá"],
+      "orderdate": ["order_date", "Ngày đặt hàng"],
+      "status": ["Trạng thái"],
+      "paymentmethod": ["payment_method", "Hình thức thanh toán"],
+      "shippingcity": ["shipping_city", "Thành phố giao hàng"]
+    }
+  },
+  "suppliers": {
+    "sheets": ["suppliers", "Nhà cung cấp"],
+    "key": "supplier_id",
+    "required": ["supplier_id", "supplier_name"],
+    "columns": {
+      "supplier_id": ["Mã nhà cung cấp"],
+      "supplier_name": ["Tên nhà cung cấp"],
+      "city": ["Thành phố"]
+    },
+    "types": {
+      "supplier_id": "text",
+      "supplier_name": "text",
+      "city": "text"
+    }
+  }
+}

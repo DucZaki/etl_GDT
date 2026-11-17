@@ -1,0 +1,5 @@
+$kind: collection
+description: Read API cho du lieu ETL trong Supabase. Dat bien apiKey trong collection variable truoc khi gui request.
+variables:
+  baseUrl: http://127.0.0.1:8000
+  apiKey: ""

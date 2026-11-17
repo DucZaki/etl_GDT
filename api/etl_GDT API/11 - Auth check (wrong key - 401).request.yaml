@@ -1,0 +1,14 @@
+$kind: http-request
+name: 11 - Auth check (wrong key -> 401)
+description: Gui key sai de kiem tra 401. Header nay override header cua collection.
+url: "{{baseUrl}}/api/v1/summary"
+method: GET
+headers:
+  X-API-Key: wrong-key
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('401 Unauthorized', () => pm.response.to.have.status(401));
+      pm.test('error unauthorized', () => pm.expect(pm.response.json().error).to.eql('unauthorized'));
+    language: text/javascript
+order: 12000

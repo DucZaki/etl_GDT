@@ -1,0 +1,21 @@
+$kind: http-request
+description: Endpoint 'ket hop' orders + customers + products.
+url: "{{baseUrl}}/api/v1/order-details?limit=5&offset=0&status=completed"
+method: GET
+headers:
+  X-API-Key: "{{apiKey}}"
+queryParams:
+  - key: limit
+    value: "5"
+  - key: offset
+    value: "0"
+  - key: status
+    value: completed
+  - key: q
+    value: ""
+    description: tim order_id / ten khach / ten san pham
+  - key: from
+    value: ""
+  - key: to
+    value: ""
+order: 10000

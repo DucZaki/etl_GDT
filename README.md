@@ -7,20 +7,18 @@ The default flow is **incremental**:
 
 ```
 Drive xlsx
-  -> Hop COPY_FILES -> data/incoming/source_raw.xlsx
-  -> Hop Shell: cleaning/incremental.py --stage ingest
-       read workbook -> resolve headers -> stg/etl_input_rows -> etl_delta_log
-  -> Hop Shell: cleaning/incremental.py --stage apply
-       clean changed rows -> update only changed columns -> soft-delete missing IDs
-       -> refresh snapshot -> etl_run_log
-  -> SQL: security/views -> log success
+  -> Hop initializes tables, permissions and views
+  -> Hop copies the workbook to data/incoming/<workflow-id>.xlsx
+  -> cleaning/incremental.py --stage all
+       map headers -> stage input -> plan and apply changes -> refresh snapshot
+  -> Hop checks the batch status in etl_run_log
 ```
 
 The legacy full-reload flow is kept as a fallback:
 
 - `workflows/etl_drive_to_db_full.hwf`
-- `workflows/etl_local_to_db_full.hwf`
-- `cleaning/clean.py` (shares cleaning rules with `cleaning/transform.py`)
+- `workflows/etl_load_batch.hwf` for configured extra tables such as `suppliers`
+- [Full-load and configured-table guide](docs/pipeline-workflow.md)
 
 ## What "incremental" means here
 
@@ -30,12 +28,13 @@ tell exactly what changed:
 
 | Source change | Behaviour |
 |---|---|
-| One cell edited | `update` only that column; other columns are not written |
+| One cell edited | Update the changed value and any affected validation fields |
 | New row | `insert` only that row |
 | Deleted row | `deleted_at = now()` (soft delete); safety abort above 10% missing IDs |
 | New column | column added as `text`, recorded in `etl_schema_drift` / `etl_column_mapping`, backfilled |
 | Renamed column | alias / fuzzy header match; no new target column |
 | Reordered columns | matched by header name, not position |
+| Missing optional column | Existing values are preserved |
 | Duplicate ID | most populated row wins; other rows go to `etl_rejects` |
 | Missing/blank ID | row goes to `etl_rejects`, run continues |
 | Duplicate/no-change run | no target rows written |
@@ -50,26 +49,35 @@ extends it at runtime with columns discovered in the database
 
 ## Quick start
 
-```bash
-# Drive -> Supabase, incremental (scheduled 02:00 inside Hop)
-/Users/minhduc/Documents/WorkSpace/etl_GDT_tools/bin/run-workflow.sh
+On Windows, install the Python dependencies in the project environment:
 
-# local xlsx -> Supabase, incremental (no Drive)
-/Users/minhduc/Documents/WorkSpace/etl_GDT_tools/bin/run-workflow.sh --local
-
-# full reload fallback
-/Users/minhduc/Documents/WorkSpace/etl_GDT_tools/bin/run-workflow.sh --full
-/Users/minhduc/Documents/WorkSpace/etl_GDT_tools/bin/run-workflow.sh --local --full
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r cleaning/requirements.txt
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
+if (!(Test-Path metadata/rdbms/supabase.json)) {
+    Copy-Item metadata/rdbms/supabase.json.example metadata/rdbms/supabase.json
+}
 ```
 
-The workflow `Start` action has `Repeat` enabled, daily at 02:00
-(`doNotWaitOnFirstExecution=N`). `hop-run` stays alive between runs.
+Fill in `SUPABASE_*` in `.env` for Python. Set the same variables in a private
+[Hop lifecycle environment](https://hop.apache.org/manual/latest/projects/projects-environments.html)
+and activate it in Hop. Configure the OAuth credentials and token folder in
+**Tools → Options → Google Drive**. Preview the source in
+`pipelines/drive/01_check_drive.hpl`. Set `GDRIVE_SOURCE_PATH` in the pipeline
+or workflow parameters when you use a different workbook.
 
-Open the GUI:
+Open `workflows/etl_drive_to_db.hwf` with the `local` run configuration.
+Its defaults use the Windows runner and Drive workbook
+`googledrive:///etl/sample_data_dirty.xlsx`. On Linux or macOS, set
+`ETL_INCREMENTAL_RUNNER` to the absolute path of `cleaning/incremental.sh`
+and install dependencies in the Python environment used by Hop.
 
-```bash
-/Users/minhduc/Documents/WorkSpace/etl_GDT_tools/bin/open-gui.sh workflows/etl_drive_to_db.hwf
-```
+The scheduler starts `etl_drive_to_db_once.hwf` daily at 02:00 in the Hop host's
+time zone. Open that child workflow directly for a single run. Use
+`etl_drive_to_db_full.hwf` to refresh
+staging and upsert the three core tables. Use `etl_load_batch.hwf` and
+`cleaning/mapping.json` to load configured tables.
 
 ## Database setup
 
@@ -79,9 +87,8 @@ For a fresh database, run these once (the workflow also runs them idempotently):
 sql/init/01_staging.sql       stg_* staging tables
 sql/init/02_target.sql        customers/products/orders + deleted_at
 sql/init/03_logging.sql       etl_run_log / etl_rejects + counters
-sql/init/06_security.sql      RLS, FKs, views
 sql/init/07_incremental.sql   snapshot, delta, drift, mapping, current run
-sql/init/04_api.sql           API role/policies (if used)
+sql/init/06_security.sql      RLS, FKs, views
 ```
 
 For an existing database, the `alter table ... add column if not exists`
@@ -89,15 +96,13 @@ statements in those files are safe to re-run.
 
 ## Testing on a separate schema
 
-Do not apply the local sample workbook to `public` when Drive contains different
-data. Create a clone schema and point the incremental job at it:
+Use a test database or a dedicated schema for the local sample. For example,
+start a local database with `docker compose -f docker/compose.yaml --profile dev up -d postgres`,
+then run from the repo root.
 
-```bash
-python3 - <<'PY'
-# create schema, clone public target tables, then:
-#   python3 cleaning/incremental.py \
-#     --source data/incoming/test.xlsx --stage all --schema etl_test --finalize
-PY
+```powershell
+$env:ETL_BUSINESS_DSN = "postgresql://etl:etl@127.0.0.1:55432/etl"
+.\.venv\Scripts\python.exe cleaning/incremental.py --source data/sample_data_dirty.xlsx --schema etl_test
 ```
 
 Useful checks:
@@ -116,21 +121,24 @@ select entity, status, source_column, target_column
 
 Unit tests (no database needed):
 
-```bash
-python3 -m pytest -q tests
+```powershell
+.\.venv\Scripts\python.exe -m pip install pytest
+.\.venv\Scripts\python.exe -m pytest -q
 ```
 
 ## Read API
 
 Flask + psycopg2, read-only.
 
-```bash
-/Users/minhduc/Documents/WorkSpace/etl_GDT_tools/bin/run-api.sh --daemon
-/Users/minhduc/Documents/WorkSpace/etl_GDT_tools/bin/stop-api.sh
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r api/requirements.txt
+.\.venv\Scripts\python.exe api/app.py
 ```
 
 Base URL: `http://127.0.0.1:8000` (change `API_HOST` / `API_PORT` in `.env`).
 If `API_KEY` is set, send `X-API-Key`.
+The API reads the `public` schema. Set `API_DATABASE_DSN` for a dedicated
+read connection and apply the database setup above before starting the API.
 
 | Method | Path | Description |
 |---|---|---|
@@ -156,27 +164,29 @@ collection variable. See `api/README.md`.
 
 ## Logs
 
-- Hop CLI: `logs/run_YYYYMMDD_HHMMSS.log`
-- Hop GUI: `logs/executions/<uuid>/workflow-log.txt`
-- Daemon: `logs/daemon_YYYYMMDD_HHMMSS.log`
-- API daemon: `logs/api_YYYYMMDD_HHMMSS.log`
-- Newest log: `/Users/minhduc/Documents/WorkSpace/etl_GDT_tools/bin/last-log.sh`
-- Copy newest: `/Users/minhduc/Documents/WorkSpace/etl_GDT_tools/bin/last-log.sh --copy`
+- Workflow audit files go to `logs/executions/<uuid>/workflow-log.txt`.
+- Mapped batches write `logs/YYYY/MM/DD/<batch-id>.log`.
+- Hop CLI accepts `--logfile`. The API logs to its terminal.
+
+## Docker preview
+
+The Hop image runs `pipelines/drive/01_check_drive.hpl`. Set
+`ETL_HOP_STATE_DIR` to a directory containing `config/hop-config.json` and the
+OAuth files. Use container paths under `/opt/hop/.hop` in that configuration.
+Run `docker compose -f docker/compose.yaml run --rm --build hop`.
+[Apache Hop Docker project setup](https://hop.apache.org/manual/latest/hop-server/deploy-project-image.html)
 
 ## Operational notes
 
-- **Manual runs**: the daemon holds `/tmp/etl_gdt_workflow.lock`, so stop it
-  first (`stop-daemon.sh`) before running `run-workflow.sh` by hand.
-- **Rollback**: switch to `--full` to rebuild from the source workbook. The
-  full flow upserts every row, clears `deleted_at` for rows present again, and
-  soft-deletes rows that disappeared.
+- Schedule one workflow per source and target. Wait for a running full load to
+  finish before starting another, since full loads share `stg_*` tables.
+- **Full-load fallback**: open `etl_drive_to_db_full.hwf` to refresh staging and
+  upsert present rows. The incremental workflow handles source deletions.
 - **Delete guard**: an incremental run aborts if more than 10% of known IDs
   disappear; this catches a truncated/wrong source file. Override with
   `settings.max_delete_ratio` in `config/mapping.yml`.
 - **Duplicates**: duplicates are rejected into `etl_rejects`; the row with the
   most populated fields wins (later source row on a tie).
-- **New columns**: added as `text` and backfilled. Change the type in
-  `config/mapping.yml` and run the full fallback if a typed column is required.
-- **Google OAuth**: the OAuth app is still in Testing mode, so the refresh token
-  may expire about every 7 days and needs re-authentication.
+- **New columns**: discovered columns are added as `text`. Use a database
+  migration and update the mapping when a target column needs a different type.
 - Rotate `API_KEY` before exposing the API publicly (`openssl rand -hex 32`).

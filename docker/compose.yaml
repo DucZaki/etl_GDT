@@ -1,21 +1,17 @@
 # Local dev: docker compose -f docker/compose.yaml up
-# Mounts the live project + the host .hop folder (OAuth token) so edits are instant.
+# The Hop service runs the Drive preview using host OAuth configuration.
 services:
   hop:
     build:
       context: ..
       dockerfile: docker/Dockerfile
     image: hop-etl:latest
-    env_file:
-      - ../.env
     environment:
       HOP_CONFIG_FOLDER: /opt/hop/.hop/config
       HOP_AUDIT_FOLDER: /opt/hop/.hop/audit
       HOP_IMPORT_ENVIRONMENT_VARIABLES: "Y"
     volumes:
-      - ..:/opt/hop/projects/etl
-      - ${USERPROFILE}/.hop:/opt/hop/.hop
-    command: ["-j", "etl", "-f", "/opt/hop/projects/etl/pipelines/01_check_drive.hpl", "-r", "local", "-l", "BASIC"]
+      - ${ETL_HOP_STATE_DIR:-${USERPROFILE}/.hop}:/opt/hop/.hop
     restart: "no"
 
   # Optional local Postgres for validating SQL without touching Supabase.
@@ -28,10 +24,14 @@ services:
       POSTGRES_USER: etl
       POSTGRES_PASSWORD: etl
     ports:
-      - "55432:5432"
+      - "127.0.0.1:55432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
-      - ../sql:/docker-entrypoint-initdb.d
+      - ../sql/init/01_staging.sql:/docker-entrypoint-initdb.d/01_staging.sql:ro
+      - ../sql/init/02_target.sql:/docker-entrypoint-initdb.d/02_target.sql:ro
+      - ../sql/init/03_logging.sql:/docker-entrypoint-initdb.d/03_logging.sql:ro
+      - ../sql/init/07_incremental.sql:/docker-entrypoint-initdb.d/04_incremental.sql:ro
+      - ../sql/init/06_security.sql:/docker-entrypoint-initdb.d/06_security.sql:ro
 
 volumes:
   pgdata:

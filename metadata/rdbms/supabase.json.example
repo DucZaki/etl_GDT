@@ -1,23 +1,17 @@
 {
   "rdbms": {
     "POSTGRESQL": {
-      "sshTunnelUsePrivateKey": false,
-      "databaseName": "${SUPABASE_DB}",
-      "pluginId": "POSTGRESQL",
-      "indexTablespace": "",
-      "sshTunnelEnabled": false,
-      "dataTablespace": "",
       "accessType": 0,
-      "hostname": "${SUPABASE_HOST}",
-      "password": "${SUPABASE_PASSWORD}",
+      "pluginId": "POSTGRESQL",
       "pluginName": "PostgreSQL",
+      "hostname": "${SUPABASE_HOST}",
       "port": "${SUPABASE_PORT}",
-      "servername": "",
+      "databaseName": "${SUPABASE_DB}",
+      "username": "${SUPABASE_USER}",
+      "password": "${SUPABASE_PASSWORD}",
       "attributes": {
-        "SSL": "true",
-        "SSLMODE": "${SUPABASE_SSLMODE}"
-      },
-      "username": "${SUPABASE_USER}"
+        "EXTRA_OPTION_POSTGRESQL.sslmode": "${SUPABASE_SSLMODE}"
+      }
     }
   },
   "name": "supabase"

@@ -3,8 +3,6 @@
 
 Run locally:
     python3 api/app.py
-    # or
-    /Users/minhduc/Documents/WorkSpace/etl_GDT_tools/bin/run-api.sh
 
 Swagger-like index:
     GET http://127.0.0.1:8000/
@@ -29,6 +27,7 @@ import os
 from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
+from threading import Lock
 from uuid import UUID
 
 import psycopg2
@@ -37,10 +36,10 @@ from psycopg2.extras import RealDictCursor
 from dotenv import load_dotenv
 from flask import Flask, jsonify, request
 from flask.json.provider import DefaultJSONProvider
-from werkzeug.exceptions import HTTPException
+from werkzeug.exceptions import BadRequest, HTTPException
 
 ROOT = Path(__file__).resolve().parent.parent
-load_dotenv(ROOT / ".env")
+load_dotenv(ROOT / ".env", encoding="utf-8-sig", interpolate=False)
 
 DB_CONFIG = {
     "host": os.getenv("SUPABASE_HOST", ""),
@@ -58,15 +57,18 @@ API_KEY = os.getenv("API_KEY", "").strip()
 # DB pool + helpers
 # ---------------------------------------------------------------------------
 _pool: pool.ThreadedConnectionPool | None = None
+_pool_lock = Lock()
 
 
 def get_pool() -> pool.ThreadedConnectionPool:
     global _pool
-    if _pool is None:
-        missing = [k for k in ("host", "user", "password") if not DB_CONFIG.get(k)]
-        if missing:
-            raise RuntimeError(f"Missing Supabase env vars: {', '.join(missing)}")
-        _pool = pool.ThreadedConnectionPool(1, 10, **DB_CONFIG)
+    with _pool_lock:
+        if _pool is None:
+            dsn = os.getenv("API_DATABASE_DSN") or os.getenv("ETL_BUSINESS_DSN")
+            if dsn:
+                _pool = pool.ThreadedConnectionPool(1, 10, dsn=dsn, connect_timeout=10)
+            else:
+                _pool = pool.ThreadedConnectionPool(1, 10, **DB_CONFIG)
     return _pool
 
 
@@ -74,6 +76,7 @@ def query(sql: str, params: tuple = ()) -> list[dict]:
     p = get_pool()
     conn = p.getconn()
     try:
+        conn.set_session(readonly=True)
         with conn.cursor(cursor_factory=RealDictCursor) as cur:
             cur.execute(sql, params)
             rows = [dict(r) for r in cur.fetchall()]
@@ -92,6 +95,13 @@ def one(sql: str, params: tuple = ()) -> dict | None:
 def include_deleted() -> bool:
     """Soft-deleted rows are hidden unless include_deleted=1 is passed."""
     return request.args.get("include_deleted", "").lower() in ("1", "true", "yes", "on")
+
+
+def parse_batch_id(value: str) -> str:
+    try:
+        return str(UUID(value))
+    except ValueError:
+        raise BadRequest("batch_id must be a UUID") from None
 
 
 def paging() -> tuple[int, int]:
@@ -164,7 +174,7 @@ def _auth():
         return ("", 204)
     if API_KEY and request.path.startswith("/api/"):
         supplied = request.headers.get("X-API-Key", "")
-        if not hmac.compare_digest(supplied, API_KEY):
+        if not hmac.compare_digest(supplied.encode("utf-8"), API_KEY.encode("utf-8")):
             return jsonify({"error": "unauthorized", "hint": "send X-API-Key"}), 401
     return None
 
@@ -204,8 +214,9 @@ def health():
     try:
         one("select 1 as ok")
         return jsonify({"status": "ok", "database": "up"})
-    except Exception as exc:
-        return jsonify({"status": "error", "database": "down", "error": str(exc)}), 503
+    except Exception:
+        app.logger.exception("database health check failed")
+        return jsonify({"status": "error", "database": "down"}), 503
 
 
 # ---------------------------------------------------------------------------
@@ -374,12 +385,16 @@ def _order_filters() -> tuple[str, list]:
     if status := request.args.get("status"):
         where.append("o.status = %s")
         params.append(status)
-    if date_from := request.args.get("from"):
-        where.append("o.order_date >= %s")
-        params.append(date_from)
-    if date_to := request.args.get("to"):
-        where.append("o.order_date <= %s")
-        params.append(date_to)
+    for field, comparison in (("from", "o.order_date >= %s"), ("to", "o.order_date <= %s")):
+        if value := request.args.get(field):
+            try:
+                parsed = date.fromisoformat(value)
+                if parsed.isoformat() != value:
+                    raise ValueError
+            except ValueError:
+                raise BadRequest(f"{field} must be a date in YYYY-MM-DD format") from None
+            where.append(comparison)
+            params.append(parsed)
     clause = (" where " + " and ".join(where)) if where else ""
     return clause, params
 
@@ -417,32 +432,14 @@ def order(order_id: str):
 
 @app.get("/api/v1/order-details")
 def order_details():
-    where, params = [], []
-    if not include_deleted():
-        where.append("o.deleted_at is null")
+    clause, params = _order_filters()
     q = request.args.get("q", "").strip()
     if q:
-        where.append(
-            "(o.order_id ilike %s or c.full_name ilike %s or p.product_name ilike %s)"
+        clause += (
+            (" and " if clause else " where ")
+            + "(o.order_id ilike %s or c.full_name ilike %s or p.product_name ilike %s)"
         )
         params += [f"%{q}%"] * 3
-    if customer_id := request.args.get("customer_id"):
-        where.append("o.customer_id = %s")
-        params.append(customer_id)
-    if product_id := request.args.get("product_id"):
-        where.append("o.product_id = %s")
-        params.append(product_id)
-    if status := request.args.get("status"):
-        where.append("o.status = %s")
-        params.append(status)
-    if date_from := request.args.get("from"):
-        where.append("o.order_date >= %s")
-        params.append(date_from)
-    if date_to := request.args.get("to"):
-        where.append("o.order_date <= %s")
-        params.append(date_to)
-
-    clause = (" where " + " and ".join(where)) if where else ""
     base = f"""
         select o.order_id, o.order_date, o.status, o.quantity, o.unit_price,
                o.line_total, o.payment_method, o.shipping_city,
@@ -504,7 +501,7 @@ def etl_deltas():
         params.append(status)
     if batch_id := request.args.get("batch_id"):
         where.append("batch_id = %s")
-        params.append(batch_id)
+        params.append(parse_batch_id(batch_id))
     clause = (" where " + " and ".join(where)) if where else ""
     base = f"""
         select delta_id, batch_id, entity, record_id, action, changed_columns,
@@ -529,7 +526,7 @@ def etl_schema_drift():
         params.append(severity)
     if batch_id := request.args.get("batch_id"):
         where.append("batch_id = %s")
-        params.append(batch_id)
+        params.append(parse_batch_id(batch_id))
     clause = (" where " + " and ".join(where)) if where else ""
     base = f"""
         select drift_id, batch_id, entity, source_column, target_column,
@@ -545,7 +542,7 @@ def etl_rejects():
     where, params = [], []
     if batch_id := request.args.get("batch_id"):
         where.append("batch_id = %s")
-        params.append(batch_id)
+        params.append(parse_batch_id(batch_id))
     if transform := request.args.get("transform"):
         where.append("transform_name = %s")
         params.append(transform)
@@ -577,7 +574,7 @@ def _handle(exc):
     if isinstance(exc, HTTPException):
         return jsonify({"error": exc.name.lower().replace(" ", "_"), "message": exc.description}), exc.code
     app.logger.exception("unhandled API error")
-    return jsonify({"error": "internal_error", "message": str(exc)}), 500
+    return jsonify({"error": "internal_error"}), 500
 
 
 def _cleanup():

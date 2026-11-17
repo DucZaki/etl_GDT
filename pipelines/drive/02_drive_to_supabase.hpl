@@ -1,8 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
 <pipeline>
   <info>
     <capture_transform_performance>N</capture_transform_performance>
     <transform_performance_capturing_delay>1000</transform_performance_capturing_delay>
     <transform_performance_capturing_size_limit>100</transform_performance_capturing_size_limit>
+    <pipeline_type>Normal</pipeline_type>
     <pipeline_status>-1</pipeline_status>
     <parameters/>
     <name>02_drive_to_supabase</name>
@@ -11,19 +13,25 @@
     <modified_user>-</modified_user>
     <created_date>2026/11/02 22:33:14.777</created_date>
     <modified_date>2026/11/02 22:33:14.777</modified_date>
-    <created_hop_version/>
-    <modified_hop_version/>
+    <parameters>
+      <parameter>
+        <name>GDRIVE_SOURCE_PATH</name>
+        <default_value>googledrive:///etl/sample_data_dirty.xlsx</default_value>
+        <description>Excel workbook to read</description>
+      </parameter>
+    </parameters>
   </info>
   <transform>
     <type>ExcelInput</type>
     <name>Read customers</name>
     <file>
-      <name>googledrive:///etl/sample_data_dirty.xlsx</name>
+      <name>${GDRIVE_SOURCE_PATH}</name>
       <filemask/>
       <exclude_filemask/>
       <file_required>Y</file_required>
       <include_subfolders>N</include_subfolders>
     </file>
+    <filefield/>
     <sheets>
       <sheet>
         <name>customers</name>
@@ -32,7 +40,9 @@
         <is_regex>N</is_regex>
       </sheet>
     </sheets>
+    <sheetfield/>
     <header>Y</header>
+    <schema_definition/>
     <ignore_fields>N</ignore_fields>
     <stoponempty>N</stoponempty>
     <noempty>Y</noempty>
@@ -46,6 +56,10 @@
         <length>-1</length>
         <precision>-1</precision>
         <trim_type>none</trim_type>
+        <format/>
+        <currency/>
+        <decimal/>
+        <group/>
         <repeat>N</repeat>
       </field>
       <field>
@@ -54,6 +68,10 @@
         <length>-1</length>
         <precision>-1</precision>
         <trim_type>none</trim_type>
+        <format/>
+        <currency/>
+        <decimal/>
+        <group/>
         <repeat>N</repeat>
       </field>
       <field>
@@ -62,6 +80,10 @@
         <length>-1</length>
         <precision>-1</precision>
         <trim_type>none</trim_type>
+        <format/>
+        <currency/>
+        <decimal/>
+        <group/>
         <repeat>N</repeat>
       </field>
       <field>
@@ -70,6 +92,10 @@
         <length>-1</length>
         <precision>-1</precision>
         <trim_type>none</trim_type>
+        <format/>
+        <currency/>
+        <decimal/>
+        <group/>
         <repeat>N</repeat>
       </field>
       <field>
@@ -78,6 +104,10 @@
         <length>-1</length>
         <precision>-1</precision>
         <trim_type>none</trim_type>
+        <format/>
+        <currency/>
+        <decimal/>
+        <group/>
         <repeat>N</repeat>
       </field>
       <field>
@@ -86,6 +116,10 @@
         <length>-1</length>
         <precision>-1</precision>
         <trim_type>none</trim_type>
+        <format/>
+        <currency/>
+        <decimal/>
+        <group/>
         <repeat>N</repeat>
       </field>
       <field>
@@ -94,6 +128,10 @@
         <length>-1</length>
         <precision>-1</precision>
         <trim_type>none</trim_type>
+        <format/>
+        <currency/>
+        <decimal/>
+        <group/>
         <repeat>N</repeat>
       </field>
       <field>
@@ -102,6 +140,10 @@
         <length>-1</length>
         <precision>-1</precision>
         <trim_type>none</trim_type>
+        <format/>
+        <currency/>
+        <decimal/>
+        <group/>
         <repeat>N</repeat>
       </field>
       <field>
@@ -110,19 +152,37 @@
         <length>-1</length>
         <precision>-1</precision>
         <trim_type>none</trim_type>
+        <format/>
+        <currency/>
+        <decimal/>
+        <group/>
         <repeat>N</repeat>
       </field>
     </fields>
     <strict_types>N</strict_types>
     <error_ignored>N</error_ignored>
     <error_line_skipped>N</error_line_skipped>
+    <bad_line_files_destination_directory/>
     <bad_line_files_extension>warning</bad_line_files_extension>
+    <error_line_files_destination_directory/>
     <error_line_files_extension>error</error_line_files_extension>
+    <line_number_files_destination_directory/>
     <line_number_files_extension>line</line_number_files_extension>
     <accept_filenames>N</accept_filenames>
+    <accept_field/>
+    <accept_transform_name/>
     <encoding>UTF-8</encoding>
     <add_to_result_filenames>N</add_to_result_filenames>
-    <spreadsheet_type>SAX_POI</spreadsheet_type>
+    <shortFileFieldName/>
+    <pathFieldName/>
+    <hiddenFieldName/>
+    <lastModificationTimeFieldName/>
+    <uriNameFieldName/>
+    <rootUriNameFieldName/>
+    <extensionFieldName/>
+    <sizeFieldName/>
+    <spreadsheet_type>POI</spreadsheet_type>
+    <password>Encrypted </password>
     <distribute>Y</distribute>
     <copies>1</copies>
     <GUI>
@@ -154,6 +214,7 @@
     <tablename_field/>
     <tablename_in_table>Y</tablename_in_table>
     <return_keys>N</return_keys>
+    <return_field/>
     <specify_fields>N</specify_fields>
     <auto_update_table_structure>N</auto_update_table_structure>
     <always_drop_and_recreate>N</always_drop_and_recreate>
@@ -177,7 +238,7 @@
     <type>ExcelInput</type>
     <name>Read products</name>
     <file>
-      <name>googledrive:///etl/sample_data_dirty.xlsx</name>
+      <name>${GDRIVE_SOURCE_PATH}</name>
       <filemask/>
       <exclude_filemask/>
       <file_required>Y</file_required>
@@ -265,7 +326,7 @@
     <accept_filenames>N</accept_filenames>
     <encoding>UTF-8</encoding>
     <add_to_result_filenames>N</add_to_result_filenames>
-    <spreadsheet_type>SAX_POI</spreadsheet_type>
+    <spreadsheet_type>POI</spreadsheet_type>
     <distribute>Y</distribute>
     <copies>1</copies>
     <GUI>
@@ -320,7 +381,7 @@
     <type>ExcelInput</type>
     <name>Read orders</name>
     <file>
-      <name>googledrive:///etl/sample_data_dirty.xlsx</name>
+      <name>${GDRIVE_SOURCE_PATH}</name>
       <filemask/>
       <exclude_filemask/>
       <file_required>Y</file_required>
@@ -424,7 +485,7 @@
     <accept_filenames>N</accept_filenames>
     <encoding>UTF-8</encoding>
     <add_to_result_filenames>N</add_to_result_filenames>
-    <spreadsheet_type>SAX_POI</spreadsheet_type>
+    <spreadsheet_type>POI</spreadsheet_type>
     <distribute>Y</distribute>
     <copies>1</copies>
     <GUI>

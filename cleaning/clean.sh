@@ -2,4 +2,4 @@
 # Wrapper for the Python cleaning step (called by Hop Shell action).
 set -euo pipefail
 cd "$(dirname "$0")/.."
-python3 cleaning/clean.py
+exec python3 cleaning/clean.py "$@"

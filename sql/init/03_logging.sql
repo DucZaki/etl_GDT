@@ -35,6 +35,11 @@ alter table public.etl_run_log add column if not exists schema_changes bigint;
 alter table public.etl_run_log add column if not exists source_file text;
 alter table public.etl_run_log add column if not exists source_hash text;
 
+-- The full Drive workflow correlates its pending row with the Hop execution.
+alter table public.etl_run_log add column if not exists workflow_id uuid;
+create unique index if not exists idx_etl_run_log_running_workflow
+    on public.etl_run_log(workflow_id) where status = 'running' and workflow_id is not null;
+
 create index if not exists idx_etl_run_log_batch on public.etl_run_log(batch_id);
 create index if not exists idx_etl_rejects_batch on public.etl_rejects(batch_id);
 

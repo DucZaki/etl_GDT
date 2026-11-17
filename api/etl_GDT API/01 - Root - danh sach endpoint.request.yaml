@@ -1,0 +1,5 @@
+$kind: http-request
+name: 01 - Root / danh sach endpoint
+url: "{{baseUrl}}/"
+method: GET
+order: 2000

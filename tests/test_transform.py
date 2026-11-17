@@ -48,6 +48,19 @@ def test_clean_customers_prefers_row_with_signup_date_and_normalizes() -> None:
     assert row["loyalty_tier"] == "silver"
 
 
+def test_clean_customers_handles_mixed_valid_and_missing_emails() -> None:
+    source = pd.DataFrame({
+        "customer_id": ["C001", "C002", "C003"],
+        "email": ["  VALID@EXAMPLE.COM ", "missing-at-sign", None],
+    })
+
+    result = clean_customers(source).set_index("customer_id")
+
+    assert result.loc["C001", "email"] == "valid@example.com"
+    assert result.loc[["C002", "C003"], "email"].isna().all()
+    assert result["is_email_valid"].tolist() == [True, False, False]
+
+
 def test_clean_products_parses_price_stock_and_extras() -> None:
     raw = pd.DataFrame(
         [

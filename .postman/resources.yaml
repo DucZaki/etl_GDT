@@ -1,0 +1,13 @@
+# Use this workspace to collaborate
+workspace:
+  id: 59f697f6-fff1-4fb4-8e68-80e7f99e3bd3
+
+localResources:
+  collections:
+    - ../api/etl_GDT API
+
+# Each entry here maps a local resource to one or more corresponding objects in Postman Cloud
+
+cloudResources:
+  collections:
+    ../api/etl_GDT API: b7f4c2a1-9d3e-4f6a-8c2b-1e5d7a9f0c34

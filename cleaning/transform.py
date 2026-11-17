@@ -267,7 +267,7 @@ def clean_customers(df: pd.DataFrame) -> pd.DataFrame:
         return _empty(CUSTOMER_CORE)
 
     if "_loaded_at" not in work.columns:
-        work["_loaded_at"] = pd.Timestamp.utcnow()
+        work["_loaded_at"] = pd.Timestamp.now(tz="UTC")
     work["_loaded_at"] = pd.to_datetime(work["_loaded_at"], errors="coerce")
     work["_sd_missing"] = work["signup_date"].apply(lambda x: safe_date(x) is None)
     work = (
@@ -283,12 +283,10 @@ def clean_customers(df: pd.DataFrame) -> pd.DataFrame:
         lambda x: re.sub(r"\s+", " ", re.sub(r"[^A-Za-zÀ-ỹ0-9 .'-]", "", str(x or ""))).strip() or None
     )
     work["full_name"] = work["full_name"].apply(lambda x: x.title() if x else None)
-    work["email"] = work["email"].apply(
-        lambda x: x if re.match(r"^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$", str(x or "").strip().lower()) else None
-    )
-    work["is_email_valid"] = work["email"].apply(
-        lambda x: bool(x and re.match(r"^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$", x))
-    )
+    emails = work["email"].astype("string").str.strip().str.lower()
+    valid_emails = emails.str.fullmatch(r"[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}", na=False)
+    work["email"] = emails.astype(object).where(valid_emails, None)
+    work["is_email_valid"] = valid_emails
     work["phone"] = work["phone"].apply(_phone)
     work["city"] = work["city"].apply(norm_city)
     work["country"] = work["country"].apply(norm_country)
@@ -328,7 +326,7 @@ def clean_products(df: pd.DataFrame) -> pd.DataFrame:
         return _empty(PRODUCT_CORE)
 
     if "_loaded_at" not in work.columns:
-        work["_loaded_at"] = pd.Timestamp.utcnow()
+        work["_loaded_at"] = pd.Timestamp.now(tz="UTC")
     work["_loaded_at"] = pd.to_datetime(work["_loaded_at"], errors="coerce")
     work["_price_missing"] = work["unit_price"].apply(lambda x: parse_price(x) is None)
     work["_upd"] = work["updated_at"].apply(safe_date)
@@ -384,7 +382,7 @@ def clean_orders(
         return _empty(ORDER_CORE)
 
     if "_loaded_at" not in work.columns:
-        work["_loaded_at"] = pd.Timestamp.utcnow()
+        work["_loaded_at"] = pd.Timestamp.now(tz="UTC")
     work["_loaded_at"] = pd.to_datetime(work["_loaded_at"], errors="coerce")
     work = work.sort_values("_loaded_at", ascending=False).drop_duplicates("order_id", keep="first").copy()
 

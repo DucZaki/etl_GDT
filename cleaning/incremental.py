@@ -8,8 +8,8 @@ ingest : read the workbook, resolve headers, write etl_input_rows and
 apply  : clean the pending delta, update only changed columns, soft-delete
          missing rows, refresh the source snapshot and close the run.
 
-The workflow calls the two stages separately.  For local testing use
-``--stage all``.  ``--dry-run`` rolls everything back.
+The workflow runs both stages with ``--stage all``.
+``--dry-run`` rolls the ingest transaction back.
 """
 from __future__ import annotations
 
@@ -29,6 +29,7 @@ from typing import Any, Iterable
 
 import pandas as pd
 import psycopg2
+from dotenv import load_dotenv
 from openpyxl import load_workbook
 from psycopg2 import sql
 from psycopg2.extras import Json, execute_values
@@ -61,24 +62,23 @@ TARGET_TABLES = {
     "orders": "orders",
 }
 ENTITY_ORDER = ["customers", "products", "orders"]
+DERIVED_INPUTS = {
+    "is_email_valid": {"email"},
+    "is_customer_valid": {"customer_id"},
+    "is_product_valid": {"product_id"},
+    "is_quantity_valid": {"quantity"},
+    "is_future_date": {"order_date"},
+    "price_mismatch": {"product_id", "unit_price"},
+}
 
 
 # ---------------------------------------------------------------------------
 # env / connection
 # ---------------------------------------------------------------------------
-def load_env() -> None:
-    if not ENV_PATH.exists():
-        return
-    for line in ENV_PATH.read_text(encoding="utf-8").splitlines():
-        line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        key, value = line.split("=", 1)
-        os.environ.setdefault(key.strip(), value.strip())
-
-
 def connect():
-    load_env()
+    load_dotenv(ENV_PATH, encoding="utf-8-sig", interpolate=False)
+    if dsn := os.getenv("ETL_BUSINESS_DSN"):
+        return psycopg2.connect(dsn, connect_timeout=10)
     missing = [
         key for key in ("SUPABASE_HOST", "SUPABASE_USER", "SUPABASE_PASSWORD")
         if not os.environ.get(key)
@@ -92,6 +92,7 @@ def connect():
         user=os.environ["SUPABASE_USER"],
         password=os.environ["SUPABASE_PASSWORD"],
         sslmode=os.environ.get("SUPABASE_SSLMODE", "require"),
+        connect_timeout=10,
     )
     conn.autocommit = False
     return conn
@@ -854,6 +855,7 @@ def detect_delta(
     dataset = config.dataset(entity)
     id_col = dataset.id_column
     raw_rows = load_input_rows(conn, schema, run_id, entity)
+    discovered_columns = {col.target for col in dataset.columns if col.discovered}
     if not raw_rows:
         raise MappingError(f"{entity}: source sheet has no data rows")
 
@@ -934,14 +936,16 @@ def detect_delta(
             inserted += 1
         else:
             old = previous["source_data"]
-            common = set(payload) & set(old)
             changed = [
-                key for key in sorted(common)
+                key for key in sorted(payload)
                 if canonical_source_value(payload.get(key))
                 != canonical_source_value(old.get(key))
+                and (
+                    key in old
+                    or config.settings.get("backfill_new_columns", True)
+                    or key not in discovered_columns
+                )
             ]
-            # New columns are handled by schema evolution/backfill, not by
-            # marking every row as changed.
             if changed:
                 action = "update"
                 updated += 1
@@ -1290,14 +1294,23 @@ def apply_entity(
 
         previous = existing.get(record_id)
         if previous is None or previous.get("deleted_at") is not None:
+            if previous is not None:
+                row = {
+                    col: value for col, value in row.items()
+                    if DERIVED_INPUTS.get(col, {col}) <= delta["payload"].keys()
+                }
             upsert_row(conn, schema, table, id_col, row, types, generated)
             mark_delta(conn, schema, delta["delta_id"], "applied", changed=list(row.keys()))
             stats.inserted += 1
             continue
 
         changed = []
+        changed_inputs = set(delta["changed_columns"] or [])
         for col, value in row.items():
-            if col in generated or col in ("loaded_at", "deleted_at", "line_total"):
+            if col == id_col or col not in types or col in generated or col in ("loaded_at", "deleted_at"):
+                continue
+            inputs = DERIVED_INPUTS.get(col, {col})
+            if not inputs <= delta["payload"].keys() or not inputs & changed_inputs:
                 continue
             ctype = types.get(col, "text")
             if canonical_db_value(value, ctype) != canonical_db_value(previous.get(col), ctype):
@@ -1478,7 +1491,7 @@ def update_snapshot(
                 values %s
                 on conflict (entity, record_id) do update set
                     source_hash = excluded.source_hash,
-                    source_data = excluded.source_data,
+                    source_data = {t}.source_data || excluded.source_data,
                     clean_hash = coalesce(excluded.clean_hash, {t}.clean_hash),
                     last_seen_batch = excluded.last_seen_batch,
                     deleted_at = null,
@@ -1534,18 +1547,17 @@ def update_run_counts(conn, schema: str, run_id: int, counts: dict[str, int]) ->
     cur.close()
 
 
-def backfill_new_columns(
+def ensure_target_columns(
     conn,
     schema: str,
     config: MappingConfig,
 ) -> int:
-    """Add missing target columns and fill them for rows in the current batch."""
+    """Add mapped columns in the same transaction as the target writes."""
     changed = 0
     cur = conn.cursor()
     for entity in ENTITY_ORDER:
         dataset = config.dataset(entity)
         table = dataset.table
-        id_col = dataset.id_column
         cur.execute(
             """
             select column_name
@@ -1555,7 +1567,6 @@ def backfill_new_columns(
             (schema, table),
         )
         existing = {r[0] for r in cur.fetchall()}
-        types = dataset.target_types
         for col in dataset.columns:
             if col.target in existing or col.derived:
                 continue
@@ -1566,70 +1577,15 @@ def backfill_new_columns(
                 )
             )
             changed += 1
-            if config.settings.get("backfill_new_columns", True):
-                cur.execute(
-                    sql.SQL(
-                        """
-                        select payload
-                          from {t}
-                         where dataset = %s
-                           and run_id = (select batch_id from {c} where id = 1)
-                        """
-                    ).format(
-                        t=T(schema, "etl_input_rows"),
-                        c=T(schema, "etl_current_run"),
-                    ),
-                    (entity,),
-                )
-                payloads = [dict(r[0]) for r in cur.fetchall()]
-                seen: dict[str, Any] = {}
-                for p in payloads:
-                    try:
-                        rid = normalize_id(p.get(id_col), entity)
-                    except MappingError:
-                        continue
-                    value = p.get(col.target)
-                    if value not in (None, ""):
-                        if col.type == "text":
-                            value = str(value)
-                        seen[rid] = value
-                values = list(seen.items())
-                if values:
-                    execute_values(
-                        cur,
-                        sql.SQL(
-                            """
-                            update {t} t
-                               set {col} = v.value, loaded_at = now()
-                              from (values %s) as v(id, value)
-                             where t.{id} = v.id
-                               and t.{col} is distinct from v.value
-                            """
-                        ).format(
-                            t=T(schema, table),
-                            col=qname(col.target),
-                            id=qname(id_col),
-                        ).as_string(conn),
-                        values,
-                        page_size=500,
-                    )
     cur.close()
     return changed
-
-
-def _current_batch_id(conn, schema: str) -> str:
-    cur = conn.cursor()
-    cur.execute(sql.SQL("select batch_id from {} where id = 1").format(T(schema, "etl_current_run")))
-    row = cur.fetchone()
-    cur.close()
-    return str(row[0]) if row and row[0] else str(uuid.uuid4())
 
 
 # ---------------------------------------------------------------------------
 # stage orchestration
 # ---------------------------------------------------------------------------
 def stage_ingest(conn, args, config: MappingConfig, source: Path) -> dict[str, Any]:
-    batch_id = args.batch_id or str(uuid.uuid4())
+    batch_id = args.batch_id
     source_hash = file_sha256(source)
     run_id = start_run(conn, args.schema, batch_id, source, source_hash)
     if not args.dry_run:
@@ -1638,6 +1594,15 @@ def stage_ingest(conn, args, config: MappingConfig, source: Path) -> dict[str, A
         # duplicate.
         conn.commit()
         cur = conn.cursor()
+        cur.execute(
+            sql.SQL("""
+                update {t}
+                   set status = 'failed', finished_at = now(),
+                       error_message = 'Superseded by a newer incremental batch'
+                 where status = 'running' and pipeline_name = %s and run_id <> %s
+            """).format(t=T(args.schema, "etl_run_log")),
+            (PIPELINE, run_id),
+        )
         cur.execute(
             sql.SQL("update {t} set status = 'superseded' where status = 'pending'").format(
                 t=T(args.schema, "etl_delta_log")
@@ -1673,11 +1638,6 @@ def stage_ingest(conn, args, config: MappingConfig, source: Path) -> dict[str, A
             f"skip={summary['skipped']} reject={summary['rejected']}"
         )
 
-    # New columns were discovered while reading; add them before apply.
-    if not args.dry_run:
-        added_columns = backfill_new_columns(conn, args.schema, config)
-        counts["schema_changes"] = max(counts["schema_changes"], added_columns)
-
     update_run_counts(conn, args.schema, run_id, counts)
     context = {
         "batch_id": batch_id,
@@ -1691,16 +1651,24 @@ def stage_ingest(conn, args, config: MappingConfig, source: Path) -> dict[str, A
         conn.rollback()
         return context
     conn.commit()
-    RUN_DIR.mkdir(parents=True, exist_ok=True)
-    tmp = CURRENT_BATCH.with_suffix(".tmp")
-    tmp.write_text(json.dumps(context, indent=2), encoding="utf-8")
-    tmp.replace(CURRENT_BATCH)
+    if args.stage == "ingest":
+        RUN_DIR.mkdir(parents=True, exist_ok=True)
+        tmp = CURRENT_BATCH.with_suffix(".tmp")
+        tmp.write_text(json.dumps(context, indent=2), encoding="utf-8")
+        tmp.replace(CURRENT_BATCH)
     return context
 
 
 def stage_apply(conn, args, config: MappingConfig, context: dict[str, Any]) -> dict[str, int]:
     batch_id = context["batch_id"]
     run_id = int(context["run_id"])
+    for entity in ENTITY_ORDER:
+        extra = load_extra_mappings(conn, args.schema, entity)
+        config.datasets[entity] = extend_dataset(config.dataset(entity), extra)
+    counts = context["counts"]
+    counts["schema_changes"] = max(
+        counts.get("schema_changes", 0), ensure_target_columns(conn, args.schema, config)
+    )
     deltas = load_deltas(conn, args.schema, batch_id)
     if not deltas:
         # Even when nothing changed, refresh source_data so a newly added
@@ -1719,7 +1687,7 @@ def stage_apply(conn, args, config: MappingConfig, context: dict[str, Any]) -> d
         counts["unchanged"] = max(
             0,
             counts.get("rows_read", 0) - counts.get("inserted", 0)
-            - counts.get("updated", 0) - counts.get("deleted", 0)
+            - counts.get("updated", 0)
             - counts.get("rejected", 0),
         )
         update_run_counts(conn, args.schema, run_id, counts)
@@ -1810,7 +1778,7 @@ def stage_apply(conn, args, config: MappingConfig, context: dict[str, Any]) -> d
     counts["unchanged"] = max(
         0,
         counts["rows_read"] - counts["inserted"] - counts["updated"]
-        - counts["deleted"] - counts["rejected"],
+        - counts["rejected"],
     )
     update_run_counts(conn, args.schema, run_id, counts)
     if args.finalize or args.stage == "all":
@@ -1829,14 +1797,18 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--mapping", default=str(DEFAULT_MAPPING))
     parser.add_argument("--stage", choices=["ingest", "apply", "all"], default="all")
     parser.add_argument("--schema", default=None)
-    parser.add_argument("--batch-id", default=None)
+    parser.add_argument("--batch-id", type=uuid.UUID)
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--finalize", action="store_true")
     return parser.parse_args(argv)
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = parse_args(argv or sys.argv[1:])
+    load_dotenv(ENV_PATH, encoding="utf-8-sig", interpolate=False)
+    args = parse_args(sys.argv[1:] if argv is None else argv)
+    if args.dry_run and args.stage == "apply":
+        print("--dry-run checks a source workbook. Use --stage ingest or --stage all.", file=sys.stderr)
+        return 2
     config = load_mapping(args.mapping)
     args.schema = args.schema or config.schema
     source = Path(args.source).expanduser().resolve()
@@ -1844,21 +1816,40 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Source workbook not found: {source}", file=sys.stderr)
         return 2
 
-    conn = connect()
-    run_id = None
-    batch_id = None
+    args.batch_id = str(args.batch_id or uuid.uuid4())
     try:
+        conn = connect()
+    except (RuntimeError, psycopg2.Error) as exc:
+        print(f"Database connection failed: {exc}", file=sys.stderr)
+        return 1
+    run_id = None
+    try:
+        if not args.dry_run:
+            with conn.cursor() as cur:
+                cur.execute("select pg_advisory_lock(71645000)")
         ensure_schema(conn, args.schema)
         if args.stage in ("ingest", "all"):
             context = stage_ingest(conn, args, config, source)
+            if args.dry_run:
+                return 0
             run_id = context["run_id"]
-            batch_id = context["batch_id"]
         else:
             if not CURRENT_BATCH.exists():
                 raise RuntimeError(f"No current batch file: {CURRENT_BATCH}")
             context = json.loads(CURRENT_BATCH.read_text(encoding="utf-8"))
+            with conn.cursor() as cur:
+                cur.execute(
+                    sql.SQL("""
+                        select r.run_id from {current} c
+                        join {runs} r on r.run_id = c.run_id
+                        where c.id = 1 and c.batch_id = %s and r.run_id = %s
+                          and r.status = 'running'
+                    """).format(current=T(args.schema, "etl_current_run"), runs=T(args.schema, "etl_run_log")),
+                    (context["batch_id"], context["run_id"]),
+                )
+                if cur.fetchone() is None:
+                    raise RuntimeError("The staged batch is no longer pending in this database schema")
             run_id = context["run_id"]
-            batch_id = context["batch_id"]
         if args.stage in ("apply", "all"):
             stage_apply(conn, args, config, context)
         return 0
@@ -1867,13 +1858,17 @@ def main(argv: list[str] | None = None) -> int:
         if not isinstance(exc, MappingError):
             import traceback
             traceback.print_exc()
-        if run_id is None:
+        if args.dry_run:
+            print(f"ERROR: {exc}", file=sys.stderr)
+            return 1
+        if run_id is None and args.stage != "apply":
             try:
                 cur = conn.cursor()
                 cur.execute(
-                    sql.SQL("select run_id from {} where id = 1").format(
-                        T(args.schema, "etl_current_run")
-                    )
+                    sql.SQL("select run_id from {} where batch_id = %s and status = 'running'").format(
+                        T(args.schema, "etl_run_log")
+                    ),
+                    (args.batch_id,),
                 )
                 row = cur.fetchone()
                 cur.close()

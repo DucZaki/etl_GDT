@@ -1,0 +1,8 @@
+$kind: http-request
+name: http://127.0.0.1:8000/api/v1/orders
+description: ""
+url: http://127.0.0.1:8000/api/v1/orders
+method: GET
+headers:
+  X-API-Key: "{{apiKey}}"
+order: 15000

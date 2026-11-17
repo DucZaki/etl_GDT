@@ -1,0 +1,26 @@
+$kind: http-request
+description: Thu doi status, them q=nguyen hoac country=VN de test filter.
+url: "{{baseUrl}}/api/v1/customers?limit=5&offset=0&status=active"
+method: GET
+headers:
+  X-API-Key: "{{apiKey}}"
+queryParams:
+  - key: limit
+    value: "5"
+    description: 1-200, mac dinh 50
+  - key: offset
+    value: "0"
+  - key: status
+    value: active
+    description: active | pending | inactive
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('200 OK', () => pm.response.to.have.status(200));
+      pm.test('co data + meta', () => {
+        const b = pm.response.json();
+        pm.expect(b).to.have.property('data');
+        pm.expect(b.meta).to.have.property('total');
+      });
+    language: text/javascript
+order: 4000

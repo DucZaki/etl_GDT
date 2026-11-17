@@ -4,26 +4,23 @@ Flask API đọc dữ liệu đã ETL trong Supabase Postgres. Dùng để hệ 
 
 #### Chạy
 
-```bash
-# cách 1: script (khuyến nghị)
-/Users/minhduc/Documents/WorkSpace/etl_GDT_tools/bin/run-api.sh
-
-# chạy nền
-/Users/minhduc/Documents/WorkSpace/etl_GDT_tools/bin/run-api.sh --daemon
-/Users/minhduc/Documents/WorkSpace/etl_GDT_tools/bin/stop-api.sh
-
-# cách 2: python trực tiếp
-python3 api/app.py
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r api/requirements.txt
+.\.venv\Scripts\python.exe api/app.py
 ```
 
 Mặc định: `http://127.0.0.1:8000`
 
 Đổi host/port trong `.env`:
 ```env
-API_HOST=0.0.0.0
+API_HOST=127.0.0.1
 API_PORT=8000
-# API_KEY=secret           # nếu đặt, client phải gửi header X-API-Key
+# API_KEY=CHANGE_ME
 ```
+
+API dùng `API_DATABASE_DSN` nếu được cấu hình, sau đó đến `ETL_BUSINESS_DSN`
+và các biến `SUPABASE_*`. Áp dụng [SQL khởi tạo](../README.md#database-setup)
+để có đủ bảng cho các endpoint nghiệp vụ và nhật ký ETL.
 
 #### Endpoints
 
@@ -86,7 +83,7 @@ API_KEY=<openssl rand -hex 32>
 - Tất cả endpoint `/api/v1/*` yêu cầu header `X-API-Key`.
 - `/` và `/health` vẫn công khai (dùng cho health check).
 - Sai/thiếu key → `401 {"error":"unauthorized","hint":"send X-API-Key"}`.
-- Đổi key: sửa `API_KEY` trong `.env` rồi chạy lại `stop-api.sh` + `run-api.sh --daemon`.
+- Sửa `API_KEY` trong `.env` và khởi động lại API để đổi key.
 - Tạo key mới: `openssl rand -hex 32`.
 - Để trống `API_KEY=` nếu muốn tắt xác thực (chỉ nên làm khi chạy localhost).
 
@@ -95,10 +92,10 @@ API_KEY=<openssl rand -hex 32>
 1. Mở Postman → **Import** → chọn file `api/etl_gdt.postman_collection.json`.
 2. Chọn collection **etl_GDT API** → tab **Variables**:
    - `baseUrl` = `http://127.0.0.1:8000`
-   - `apiKey` = key trong `.env` (xem bằng `grep '^API_KEY=' .env`)
+   - `apiKey` = giá trị `API_KEY` trong `.env`
 3. Chọn từng request → **Send**.
 4. Query params nằm ở tab **Params**, header `X-API-Key: {{apiKey}}` đã có sẵn ở tab **Headers**.
-5. Request **11 - Auth check** cố tình gửi key sai → phải trả `401`.
+5. Request **14 - Auth check** gửi key sai và trả `401` khi API đã bật xác thực.
 
 Thứ tự test gợi ý:
 
@@ -118,6 +115,6 @@ Thứ tự test gợi ý:
 
 Lỗi thường gặp:
 - `401` → chưa điền `apiKey` hoặc key sai.
-- `Connection refused` → API chưa chạy: `run-api.sh --daemon`.
+- `Connection refused` → chạy `api/app.py` và kiểm tra cổng `API_PORT`.
 - `404` → sai `customer_id` / `product_id` / `order_id`.
 

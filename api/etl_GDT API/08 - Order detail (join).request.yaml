@@ -1,0 +1,7 @@
+$kind: http-request
+description: 1 don hang + ten/email khach + ten san pham.
+url: "{{baseUrl}}/api/v1/orders/ORD-0053"
+method: GET
+headers:
+  X-API-Key: "{{apiKey}}"
+order: 9000

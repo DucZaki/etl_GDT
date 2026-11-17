@@ -1,0 +1,10 @@
+$kind: http-request
+description: Lich su chay ETL trong etl_run_log.
+url: "{{baseUrl}}/api/v1/etl/runs?limit=5&offset=0"
+method: GET
+headers:
+  X-API-Key: "{{apiKey}}"
+queryParams:
+  limit: "5"
+  offset: "0"
+order: 11000

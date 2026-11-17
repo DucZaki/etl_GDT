@@ -1,0 +1,7 @@
+$kind: http-request
+description: 1 khach hang + 100 don hang gan nhat.
+url: "{{baseUrl}}/api/v1/customers/C001"
+method: GET
+headers:
+  X-API-Key: "{{apiKey}}"
+order: 5000

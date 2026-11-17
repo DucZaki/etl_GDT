@@ -54,9 +54,24 @@ alter table public.products  add column if not exists deleted_at timestamptz;
 alter table public.orders    add column if not exists deleted_at timestamptz;
 
 -- Avoid char(n) truncation when the source starts returning longer values.
-alter table public.customers alter column country type text;
-alter table public.products  alter column currency type text;
+do $$
+begin
+  if exists (select 1 from information_schema.columns
+              where table_schema = 'public' and table_name = 'customers'
+                and column_name = 'country' and data_type <> 'text') then
+    alter table public.customers alter column country type text;
+  end if;
+  if exists (select 1 from information_schema.columns
+              where table_schema = 'public' and table_name = 'products'
+                and column_name = 'currency' and data_type <> 'text') then
+    alter table public.products alter column currency type text;
+  end if;
+end $$;
 
 create index if not exists idx_customers_deleted_at on public.customers(deleted_at);
 create index if not exists idx_products_deleted_at  on public.products(deleted_at);
 create index if not exists idx_orders_deleted_at    on public.orders(deleted_at);
+
+alter table public.customers enable row level security;
+alter table public.products enable row level security;
+alter table public.orders enable row level security;

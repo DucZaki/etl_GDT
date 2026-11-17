@@ -1,0 +1,197 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<pipeline>
+  <info>
+    <name>collect_etl_files</name>
+    <description>List selected workbooks or CSV files with Hop VFS and copy a snapshot for import.</description>
+    <pipeline_type>Normal</pipeline_type>
+    <parameters>
+      <parameter>
+        <name>ETL_SOURCES</name>
+        <default_value />
+        <description>Source directories separated by |</description>
+      </parameter>
+      <parameter>
+        <name>ETL_FILE_PATTERN</name>
+        <default_value>(?i)^(?!~\$).+\.xlsx$</default_value>
+        <description>Regular expression applied to input file names</description>
+      </parameter>
+      <parameter>
+        <name>ETL_RUN_ID</name>
+        <default_value />
+        <description>UUID of the current workflow execution</description>
+      </parameter>
+    </parameters>
+  </info>
+  <order>
+    <hop>
+      <from>Start input stream</from>
+      <to>Read source parameters</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>Read source parameters</from>
+      <to>Split source folders</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>Split source folders</from>
+      <to>List matching files</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>List matching files</from>
+      <to>Build cache filenames</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>Build cache filenames</from>
+      <to>Copy input files</to>
+      <enabled>Y</enabled>
+    </hop>
+  </order>
+  <transform>
+    <name>Start input stream</name>
+    <type>RowGenerator</type>
+    <distribute>Y</distribute>
+    <copies>1</copies>
+    <limit>1</limit>
+    <never_ending>N</never_ending>
+    <fields/>
+    <GUI>
+      <xloc>96</xloc>
+      <yloc>112</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>Read source parameters</name>
+    <type>GetVariable</type>
+    <description>Resolve the configured roots before splitting them.</description>
+    <distribute>Y</distribute>
+    <copies>1</copies>
+    <GUI>
+      <xloc>304</xloc>
+      <yloc>112</yloc>
+    </GUI>
+    <fields>
+      <field>
+        <name>sources</name>
+        <type>String</type>
+        <length>-1</length>
+        <precision>-1</precision>
+        <variable>${ETL_SOURCES}</variable>
+        <trim_type>both</trim_type>
+      </field>
+      <field>
+        <name>file_pattern</name>
+        <type>String</type>
+        <length>-1</length>
+        <precision>-1</precision>
+        <variable>${ETL_FILE_PATTERN}</variable>
+      </field>
+    </fields>
+  </transform>
+  <transform>
+    <name>Split source folders</name>
+    <type>SplitFieldToRows3</type>
+    <description>Separate independent folders with a vertical bar.</description>
+    <distribute>Y</distribute>
+    <copies>1</copies>
+    <GUI>
+      <xloc>512</xloc>
+      <yloc>112</yloc>
+    </GUI>
+    <splitfield>sources</splitfield>
+    <delimiter>|</delimiter>
+    <newfield>source_folder</newfield>
+    <delimiter_is_regex>N</delimiter_is_regex>
+    <rownum>N</rownum>
+    <resetrownumber>N</resetrownumber>
+  </transform>
+  <transform>
+    <name>List matching files</name>
+    <type>GetFileNames</type>
+    <description>List matching files in each configured folder using Hop VFS.</description>
+    <distribute>Y</distribute>
+    <copies>1</copies>
+    <GUI>
+      <xloc>720</xloc>
+      <yloc>112</yloc>
+    </GUI>
+    <filefield>Y</filefield>
+    <filename_Field>source_folder</filename_Field>
+    <wildcard_Field>file_pattern</wildcard_Field>
+    <dynamic_include_subfolders>N</dynamic_include_subfolders>
+    <isaddresult>N</isaddresult>
+    <doNotFailIfNoFile>N</doNotFailIfNoFile>
+    <raiseAnExceptionIfNoFile>Y</raiseAnExceptionIfNoFile>
+    <rownum>N</rownum>
+    <limit>0</limit>
+    <filter>
+      <filterfiletype>only_files</filterfiletype>
+    </filter>
+    <file>
+      <name/>
+      <filemask/>
+      <exclude_filemask/>
+      <file_required>N</file_required>
+      <include_subfolders>N</include_subfolders>
+    </file>
+  </transform>
+  <transform>
+    <name>Build cache filenames</name>
+    <type>ScriptValueMod</type>
+    <description>Keep identical names from different folders separate and sort by last modified time.</description>
+    <distribute>Y</distribute>
+    <copies>1</copies>
+    <GUI>
+      <xloc>928</xloc>
+      <yloc>112</yloc>
+    </GUI>
+    <optimizationLevel>9</optimizationLevel>
+    <jsScripts>
+      <jsScript>
+        <jsScript_type>0</jsScript_type>
+        <jsScript_name>Cache destination</jsScript_name>
+        <jsScript_script>var runId = getVariable("ETL_RUN_ID", "");
+if (!/^[a-f0-9-]{36}$/i.test(runId)) {
+  throw "ETL_RUN_ID must be a workflow UUID";
+}
+var stamp = lastmodifiedtime == null ? "0000000000000" :
+  ("0000000000000" + lastmodifiedtime.getTime()).slice(-13);
+var sourceId = java.util.UUID.nameUUIDFromBytes(new java.lang.String(String(filename)).getBytes("UTF-8"));
+var basename = String(short_filename).replace(/[&lt;&gt;:"/\\|?*\x00-\x1f]/g, "_");
+var cache_filename = getVariable("PROJECT_HOME", "") + "/logs/input-cache/" +
+  runId + "/" + stamp + "-" + sourceId + "/" + basename;
+</jsScript_script>
+      </jsScript>
+    </jsScripts>
+    <fields>
+      <field>
+        <name>cache_filename</name>
+        <rename>cache_filename</rename>
+        <type>String</type>
+        <length>-1</length>
+        <precision>-1</precision>
+        <replace>N</replace>
+      </field>
+    </fields>
+  </transform>
+  <transform>
+    <name>Copy input files</name>
+    <type>ProcessFiles</type>
+    <description>Each copied file preserves its name under a unique source folder.</description>
+    <distribute>Y</distribute>
+    <copies>1</copies>
+    <GUI>
+      <xloc>1136</xloc>
+      <yloc>112</yloc>
+    </GUI>
+    <operation_type>0</operation_type>
+    <sourcefilenamefield>filename</sourcefilenamefield>
+    <targetfilenamefield>cache_filename</targetfilenamefield>
+    <createparentfolder>Y</createparentfolder>
+    <overwritetargetfile>Y</overwritetargetfile>
+    <simulate>N</simulate>
+    <addresultfilenames>N</addresultfilenames>
+  </transform>
+</pipeline>

@@ -1,0 +1,11 @@
+$kind: http-request
+description: Kiem tra API + ket noi DB. Khong can API key.
+url: "{{baseUrl}}/health"
+method: GET
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('200 OK', () => pm.response.to.have.status(200));
+      pm.test('database up', () => pm.expect(pm.response.json().database).to.eql('up'));
+    language: text/javascript
+order: 1000

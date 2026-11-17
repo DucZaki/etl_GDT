@@ -1,0 +1,17 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/products?limit=5&offset=0"
+method: GET
+headers:
+  X-API-Key: "{{apiKey}}"
+queryParams:
+  - key: limit
+    value: "5"
+  - key: offset
+    value: "0"
+  - key: category
+    value: ""
+    description: "vi du: electronics"
+  - key: currency
+    value: ""
+    description: VND | USD
+order: 6000

@@ -1,0 +1,24 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/orders?limit=5&offset=0&status=completed"
+method: GET
+headers:
+  X-API-Key: "{{apiKey}}"
+queryParams:
+  - key: limit
+    value: "5"
+  - key: offset
+    value: "0"
+  - key: status
+    value: completed
+    description: completed | shipped | pending | cancelled
+  - key: from
+    value: ""
+    description: YYYY-MM-DD
+  - key: to
+    value: ""
+    description: YYYY-MM-DD
+  - key: customer_id
+    value: ""
+  - key: product_id
+    value: ""
+order: 8000

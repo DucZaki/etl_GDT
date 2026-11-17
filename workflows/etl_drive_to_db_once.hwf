@@ -1,24 +1,35 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <workflow>
-  <name>etl_local_to_db_full</name>
+  <name>etl_drive_to_db_once</name>
   <name_sync_with_filename>Y</name_sync_with_filename>
-  <description>Read the local xlsx, load staging, validate/clean, upsert to Supabase, log the run. Self-contained: creates staging and logging schemas first.</description>
+  <description>Incremental ETL: copy the Drive workbook, map headers, stage rows, detect deltas, clean only changed rows, update changed columns and soft-delete missing IDs.</description>
   <created_user>-</created_user>
   <modified_user>-</modified_user>
   <created_date>2026/11/05 14:40:00.000</created_date>
-  <modified_date>2026/11/05 15:00:00.000</modified_date>
+  <modified_date>2026/11/16 14:00:00.000</modified_date>
   <workflow_version/>
-  <parameters/>
+  <parameters>
+    <parameter>
+      <name>GDRIVE_SOURCE_PATH</name>
+      <default_value>googledrive:///etl/sample_data_dirty.xlsx</default_value>
+      <description>Excel workbook to read from Google Drive.</description>
+    </parameter>
+    <parameter>
+      <name>ETL_INCREMENTAL_RUNNER</name>
+      <default_value>${PROJECT_HOME}/cleaning/incremental.cmd</default_value>
+      <description>Windows wrapper. On Linux/macOS use cleaning/incremental.sh.</description>
+    </parameter>
+  </parameters>
   <actions>
     <action>
-      <repeat>Y</repeat>
-      <schedulerType>2</schedulerType>
+      <repeat>N</repeat>
+      <schedulerType>0</schedulerType>
       <intervalSeconds>0</intervalSeconds>
       <intervalMinutes>60</intervalMinutes>
       <DayOfMonth>1</DayOfMonth>
       <weekDay>1</weekDay>
-      <minutes>00</minutes>
-      <hour>02</hour>
+      <minutes>0</minutes>
+      <hour>2</hour>
       <doNotWaitOnFirstExecution>N</doNotWaitOnFirstExecution>
       <name>Start</name>
       <description/>
@@ -38,10 +49,27 @@
       <sqlfilename_encoding>UTF-8</sqlfilename_encoding>
       <sendOneStatement>Y</sendOneStatement>
       <name>Init staging schema</name>
-      <description>Create staging tables and helper functions if they do not exist (sql/01_staging.sql).</description>
+      <description>Create legacy staging tables and helper functions if missing.</description>
       <type>SQL</type>
       <attributes/>
-      <xloc>280</xloc>
+      <xloc>260</xloc>
+      <yloc>120</yloc>
+      <parallel>N</parallel>
+      <attributes_hac/>
+    </action>
+    <action>
+      <sql/>
+      <connection>supabase</connection>
+      <useVariableSubstitution>Y</useVariableSubstitution>
+      <sqlfromfile>Y</sqlfromfile>
+      <sqlfilename>${PROJECT_HOME}/sql/init/02_target.sql</sqlfilename>
+      <sqlfilename_encoding>UTF-8</sqlfilename_encoding>
+      <sendOneStatement>Y</sendOneStatement>
+      <name>Init target schema</name>
+      <description>Create customers/products/orders and soft-delete columns if missing.</description>
+      <type>SQL</type>
+      <attributes/>
+      <xloc>420</xloc>
       <yloc>120</yloc>
       <parallel>N</parallel>
       <attributes_hac/>
@@ -55,46 +83,67 @@
       <sqlfilename_encoding>UTF-8</sqlfilename_encoding>
       <sendOneStatement>Y</sendOneStatement>
       <name>Init logging schema</name>
-      <description>Create etl_run_log / etl_rejects if they do not exist (sql/03_logging.sql).</description>
+      <description>Create etl_run_log / etl_rejects if missing.</description>
       <type>SQL</type>
       <attributes/>
-      <xloc>480</xloc>
+      <xloc>580</xloc>
       <yloc>120</yloc>
       <parallel>N</parallel>
       <attributes_hac/>
     </action>
     <action>
-      <filename>${PROJECT_HOME}/pipelines/local/02_local_to_supabase.hpl</filename>
-      <params_from_previous>N</params_from_previous>
-      <exec_per_row>N</exec_per_row>
-      <clear_rows>N</clear_rows>
-      <clear_files>N</clear_files>
-      <create_parent_folder>N</create_parent_folder>
-      <set_logfile>N</set_logfile>
-      <set_append_logfile>N</set_append_logfile>
-      <logfile/>
-      <logext/>
-      <add_date>N</add_date>
-      <add_time>N</add_time>
-      <loglevel>Basic</loglevel>
-      <wait_until_finished>Y</wait_until_finished>
-      <parameters>
-        <pass_all_parameters>Y</pass_all_parameters>
-      </parameters>
-      <run_configuration>local</run_configuration>
-      <name>Load staging from local file</name>
-      <description>Read the local xlsx and truncate/load stg_customers, stg_products, stg_orders.</description>
-      <type>PIPELINE</type>
+      <sql/>
+      <connection>supabase</connection>
+      <useVariableSubstitution>Y</useVariableSubstitution>
+      <sqlfromfile>Y</sqlfromfile>
+      <sqlfilename>${PROJECT_HOME}/sql/init/07_incremental.sql</sqlfilename>
+      <sqlfilename_encoding>UTF-8</sqlfilename_encoding>
+      <sendOneStatement>Y</sendOneStatement>
+      <name>Init incremental schema</name>
+      <description>Create mapping, snapshot, delta and drift tables.</description>
+      <type>SQL</type>
       <attributes/>
-      <xloc>700</xloc>
+      <xloc>740</xloc>
       <yloc>120</yloc>
       <parallel>N</parallel>
       <attributes_hac/>
     </action>
     <action>
-      <filename>${PROJECT_HOME}/cleaning/clean.sh</filename>
+      <copy_empty_folders>N</copy_empty_folders>
+      <arg_from_previous>N</arg_from_previous>
+      <overwrite_files>Y</overwrite_files>
+      <include_subfolders>N</include_subfolders>
+      <remove_source_files>N</remove_source_files>
+      <add_result_filesname>N</add_result_filesname>
+      <destination_is_a_file>Y</destination_is_a_file>
+      <create_destination_folder>Y</create_destination_folder>
+      <fields>
+        <field>
+          <source_filefolder>${GDRIVE_SOURCE_PATH}</source_filefolder>
+          <destination_filefolder>${PROJECT_HOME}/data/incoming/${Internal.Workflow.ID}.xlsx</destination_filefolder>
+          <wildcard/>
+        </field>
+      </fields>
+      <name>Copy Drive source</name>
+      <description>Copy the Drive workbook to data/incoming/${Internal.Workflow.ID}.xlsx.</description>
+      <type>COPY_FILES</type>
+      <attributes/>
+      <xloc>1060</xloc>
+      <yloc>120</yloc>
+      <parallel>N</parallel>
+      <attributes_hac/>
+    </action>
+    <action>
+      <filename>${ETL_INCREMENTAL_RUNNER}</filename>
       <work_directory>${PROJECT_HOME}</work_directory>
-      <arguments/>
+      <arguments>
+        <argument>--source</argument>
+        <argument>${PROJECT_HOME}/data/incoming/${Internal.Workflow.ID}.xlsx</argument>
+        <argument>--stage</argument>
+        <argument>all</argument>
+        <argument>--batch-id</argument>
+        <argument>${Internal.Workflow.ID}</argument>
+      </arguments>
       <arg_from_previous>N</arg_from_previous>
       <set_logfile>N</set_logfile>
       <logfile/>
@@ -106,11 +155,11 @@
       <set_append_logfile>N</set_append_logfile>
       <insertScript>N</insertScript>
       <script/>
-      <name>Validate and upsert to DB (Python)</name>
-      <description>Run cleaning/clean.py: dedupe, normalize, validate, then upsert into customers/products/orders.</description>
+      <name>Ingest and apply delta</name>
+      <description>Map headers, plan changes, clean data and apply the incremental batch.</description>
       <type>SHELL</type>
       <attributes/>
-      <xloc>920</xloc>
+      <xloc>1220</xloc>
       <yloc>120</yloc>
       <parallel>N</parallel>
       <attributes_hac/>
@@ -124,10 +173,10 @@
       <sqlfilename_encoding>UTF-8</sqlfilename_encoding>
       <sendOneStatement>Y</sendOneStatement>
       <name>Apply security</name>
-      <description>Apply RLS, policies, indexes and FK constraints (sql/06_security.sql).</description>
+      <description>Apply RLS, policies, indexes, FK constraints and clean views.</description>
       <type>SQL</type>
       <attributes/>
-      <xloc>1030</xloc>
+      <xloc>900</xloc>
       <yloc>120</yloc>
       <parallel>N</parallel>
       <attributes_hac/>
@@ -137,14 +186,26 @@
       <connection>supabase</connection>
       <useVariableSubstitution>Y</useVariableSubstitution>
       <sqlfromfile>Y</sqlfromfile>
-      <sqlfilename>${PROJECT_HOME}/sql/steps/04_log_run.sql</sqlfilename>
+      <sqlfilename>${PROJECT_HOME}/sql/steps/04_log_incremental_run.sql</sqlfilename>
       <sqlfilename_encoding>UTF-8</sqlfilename_encoding>
       <sendOneStatement>Y</sendOneStatement>
       <name>Log success</name>
-      <description>Write a success row to etl_run_log (sql/04_log_run.sql).</description>
+      <description>Verify that this workflow batch was committed.</description>
       <type>SQL</type>
       <attributes/>
-      <xloc>1250</xloc>
+      <xloc>1380</xloc>
+      <yloc>120</yloc>
+      <parallel>N</parallel>
+      <attributes_hac/>
+    </action>
+    <action>
+      <filename>${PROJECT_HOME}/data/incoming/${Internal.Workflow.ID}.xlsx</filename>
+      <fail_if_file_not_exists>N</fail_if_file_not_exists>
+      <name>Delete copied workbook</name>
+      <description>Remove the local copy after the batch is committed.</description>
+      <type>DELETE_FILE</type>
+      <attributes/>
+      <xloc>1540</xloc>
       <yloc>120</yloc>
       <parallel>N</parallel>
       <attributes_hac/>
@@ -154,7 +215,7 @@
       <description/>
       <type>SUCCESS</type>
       <attributes/>
-      <xloc>1470</xloc>
+      <xloc>1700</xloc>
       <yloc>120</yloc>
       <parallel>N</parallel>
       <attributes_hac/>
@@ -164,15 +225,15 @@
       <connection>supabase</connection>
       <useVariableSubstitution>Y</useVariableSubstitution>
       <sqlfromfile>Y</sqlfromfile>
-      <sqlfilename>${PROJECT_HOME}/sql/steps/05_log_failure.sql</sqlfilename>
+      <sqlfilename>${PROJECT_HOME}/sql/steps/05_log_incremental_failure.sql</sqlfilename>
       <sqlfilename_encoding>UTF-8</sqlfilename_encoding>
       <sendOneStatement>Y</sendOneStatement>
       <name>Log failure</name>
-      <description>Write a failed row to etl_run_log (sql/05_log_failure.sql).</description>
+      <description>Record failure for this workflow batch.</description>
       <type>SQL</type>
       <attributes/>
-      <xloc>848</xloc>
-      <yloc>336</yloc>
+      <xloc>1060</xloc>
+      <yloc>340</yloc>
       <parallel>N</parallel>
       <attributes_hac/>
     </action>
@@ -182,8 +243,8 @@
       <description/>
       <type>ABORT</type>
       <attributes/>
-      <xloc>1140</xloc>
-      <yloc>280</yloc>
+      <xloc>1540</xloc>
+      <yloc>340</yloc>
       <parallel>N</parallel>
       <attributes_hac/>
     </action>
@@ -198,61 +259,96 @@
     </hop>
     <hop>
       <from>Init staging schema</from>
-      <to>Init logging schema</to>
+      <to>Init target schema</to>
       <evaluation>Y</evaluation>
       <unconditional>N</unconditional>
       <enabled>Y</enabled>
     </hop>
     <hop>
       <from>Init staging schema</from>
-      <to>Log failure</to>
+      <to>Abort</to>
+      <evaluation>N</evaluation>
+      <unconditional>N</unconditional>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>Init target schema</from>
+      <to>Init logging schema</to>
+      <evaluation>Y</evaluation>
+      <unconditional>N</unconditional>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>Init target schema</from>
+      <to>Abort</to>
       <evaluation>N</evaluation>
       <unconditional>N</unconditional>
       <enabled>Y</enabled>
     </hop>
     <hop>
       <from>Init logging schema</from>
-      <to>Load staging from local file</to>
+      <to>Init incremental schema</to>
       <evaluation>Y</evaluation>
       <unconditional>N</unconditional>
       <enabled>Y</enabled>
     </hop>
     <hop>
       <from>Init logging schema</from>
-      <to>Log failure</to>
+      <to>Abort</to>
       <evaluation>N</evaluation>
       <unconditional>N</unconditional>
       <enabled>Y</enabled>
     </hop>
     <hop>
-      <from>Load staging from local file</from>
-      <to>Validate and upsert to DB (Python)</to>
-      <evaluation>Y</evaluation>
-      <unconditional>N</unconditional>
-      <enabled>Y</enabled>
-    </hop>
-    <hop>
-      <from>Load staging from local file</from>
-      <to>Log failure</to>
-      <evaluation>N</evaluation>
-      <unconditional>N</unconditional>
-      <enabled>Y</enabled>
-    </hop>
-    <hop>
-      <from>Validate and upsert to DB (Python)</from>
+      <from>Init incremental schema</from>
       <to>Apply security</to>
       <evaluation>Y</evaluation>
       <unconditional>N</unconditional>
       <enabled>Y</enabled>
     </hop>
     <hop>
-      <from>Apply security</from>
+      <from>Init incremental schema</from>
+      <to>Log failure</to>
+      <evaluation>N</evaluation>
+      <unconditional>N</unconditional>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>Copy Drive source</from>
+      <to>Ingest and apply delta</to>
+      <evaluation>Y</evaluation>
+      <unconditional>N</unconditional>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>Copy Drive source</from>
+      <to>Log failure</to>
+      <evaluation>N</evaluation>
+      <unconditional>N</unconditional>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>Ingest and apply delta</from>
       <to>Log success</to>
       <evaluation>Y</evaluation>
       <unconditional>N</unconditional>
       <enabled>Y</enabled>
     </hop>
     <hop>
+      <from>Ingest and apply delta</from>
+      <to>Log failure</to>
+      <evaluation>N</evaluation>
+      <unconditional>N</unconditional>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>Apply security</from>
+      <to>Copy Drive source</to>
+      <evaluation>Y</evaluation>
+      <unconditional>N</unconditional>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
       <from>Apply security</from>
       <to>Log failure</to>
       <evaluation>N</evaluation>
@@ -260,15 +356,8 @@
       <enabled>Y</enabled>
     </hop>
     <hop>
-      <from>Validate and upsert to DB (Python)</from>
-      <to>Log failure</to>
-      <evaluation>N</evaluation>
-      <unconditional>N</unconditional>
-      <enabled>Y</enabled>
-    </hop>
-    <hop>
       <from>Log success</from>
-      <to>Success</to>
+      <to>Delete copied workbook</to>
       <evaluation>Y</evaluation>
       <unconditional>N</unconditional>
       <enabled>Y</enabled>
@@ -278,6 +367,13 @@
       <to>Log failure</to>
       <evaluation>N</evaluation>
       <unconditional>N</unconditional>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>Delete copied workbook</from>
+      <to>Success</to>
+      <evaluation>Y</evaluation>
+      <unconditional>Y</unconditional>
       <enabled>Y</enabled>
     </hop>
     <hop>
