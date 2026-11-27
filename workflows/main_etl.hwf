@@ -2,22 +2,24 @@
 <workflow>
   <name>main_etl</name>
   <name_sync_with_filename>Y</name_sync_with_filename>
-  <description>LUNEVA 16 &amp; 18 ETL: Init Staging once -&gt; Drive to Staging DB -&gt; Validate &amp; Flag -&gt; Write Logs -&gt; Load Business DB.</description>
+  <description>LUNEVA 16 &amp; 18 ETL: Init Staging once -> Drive to Staging DB -> Validate &amp; Flag -> Write Logs -> Load Business DB.</description>
   <created_user>-</created_user>
   <modified_user>-</modified_user>
   <created_date>2026/11/27 23:45:00.000</created_date>
-  <modified_date>2026/11/27 23:45:00.000</modified_date>
+  <modified_date>2026/11/28 00:49:35.202</modified_date>
+  <created_hop_version/>
+  <modified_hop_version>2.20.0</modified_hop_version>
   <workflow_version/>
   <parameters>
     <parameter>
-      <name>TRIGGERED_BY</name>
-      <default_value>manual</default_value>
-      <description>Who triggered this run (manual, schedule, api, drive_watcher).</description>
+      <name>HOP_STEP_RUNNER</name>
+      <description>Windows wrapper. On Linux/Docker pass scripts/hop_step.sh.</description>
+      <default_value>${PROJECT_HOME}/scripts/hop_step.cmd</default_value>
     </parameter>
     <parameter>
-      <name>HOP_STEP_RUNNER</name>
-      <default_value>${PROJECT_HOME}/scripts/hop_step.cmd</default_value>
-      <description>Windows wrapper. On Linux/Docker pass scripts/hop_step.sh.</description>
+      <name>TRIGGERED_BY</name>
+      <description>Who triggered this run (manual, schedule, api, drive_watcher).</description>
+      <default_value>manual</default_value>
     </parameter>
   </parameters>
   <actions>
@@ -63,8 +65,8 @@
       <description>First run only: initialize separate Staging DB tables.</description>
       <type>SQL</type>
       <attributes/>
-      <xloc>260</xloc>
-      <yloc>320</yloc>
+      <xloc>224</xloc>
+      <yloc>368</yloc>
       <parallel>N</parallel>
       <attributes_hac/>
     </action>
@@ -72,7 +74,10 @@
       <filename>${HOP_STEP_RUNNER}</filename>
       <work_directory>${PROJECT_HOME}</work_directory>
       <arguments>
-        <argument>mark-staging-init</argument>
+        <argument>
+          <value>mark-staging-init</value>
+          <hidden>N</hidden>
+        </argument>
       </arguments>
       <arg_from_previous>N</arg_from_previous>
       <set_logfile>N</set_logfile>
@@ -86,8 +91,8 @@
       <description>Persist staging_initialized.flag so later runs skip Init Staging Schema.</description>
       <type>SHELL</type>
       <attributes/>
-      <xloc>460</xloc>
-      <yloc>320</yloc>
+      <xloc>480</xloc>
+      <yloc>512</yloc>
       <parallel>N</parallel>
       <attributes_hac/>
     </action>
@@ -95,11 +100,26 @@
       <filename>${HOP_STEP_RUNNER}</filename>
       <work_directory>${PROJECT_HOME}</work_directory>
       <arguments>
-        <argument>extract-stage</argument>
-        <argument>--batch-id</argument>
-        <argument>${Internal.Workflow.ID}</argument>
-        <argument>--triggered-by</argument>
-        <argument>${TRIGGERED_BY}</argument>
+        <argument>
+          <value>extract-stage</value>
+          <hidden>N</hidden>
+        </argument>
+        <argument>
+          <value>--batch-id</value>
+          <hidden>N</hidden>
+        </argument>
+        <argument>
+          <value>${Internal.Workflow.ID}</value>
+          <hidden>N</hidden>
+        </argument>
+        <argument>
+          <value>--triggered-by</value>
+          <hidden>N</hidden>
+        </argument>
+        <argument>
+          <value>${TRIGGERED_BY}</value>
+          <hidden>N</hidden>
+        </argument>
       </arguments>
       <arg_from_previous>N</arg_from_previous>
       <set_logfile>N</set_logfile>
@@ -122,9 +142,18 @@
       <filename>${HOP_STEP_RUNNER}</filename>
       <work_directory>${PROJECT_HOME}</work_directory>
       <arguments>
-        <argument>validate</argument>
-        <argument>--batch-id</argument>
-        <argument>${Internal.Workflow.ID}</argument>
+        <argument>
+          <value>validate</value>
+          <hidden>N</hidden>
+        </argument>
+        <argument>
+          <value>--batch-id</value>
+          <hidden>N</hidden>
+        </argument>
+        <argument>
+          <value>${Internal.Workflow.ID}</value>
+          <hidden>N</hidden>
+        </argument>
       </arguments>
       <arg_from_previous>N</arg_from_previous>
       <set_logfile>N</set_logfile>
@@ -147,11 +176,26 @@
       <filename>${HOP_STEP_RUNNER}</filename>
       <work_directory>${PROJECT_HOME}</work_directory>
       <arguments>
-        <argument>write-log</argument>
-        <argument>--batch-id</argument>
-        <argument>${Internal.Workflow.ID}</argument>
-        <argument>--triggered-by</argument>
-        <argument>${TRIGGERED_BY}</argument>
+        <argument>
+          <value>write-log</value>
+          <hidden>N</hidden>
+        </argument>
+        <argument>
+          <value>--batch-id</value>
+          <hidden>N</hidden>
+        </argument>
+        <argument>
+          <value>${Internal.Workflow.ID}</value>
+          <hidden>N</hidden>
+        </argument>
+        <argument>
+          <value>--triggered-by</value>
+          <hidden>N</hidden>
+        </argument>
+        <argument>
+          <value>${TRIGGERED_BY}</value>
+          <hidden>N</hidden>
+        </argument>
       </arguments>
       <arg_from_previous>N</arg_from_previous>
       <set_logfile>N</set_logfile>
@@ -174,9 +218,18 @@
       <filename>${HOP_STEP_RUNNER}</filename>
       <work_directory>${PROJECT_HOME}</work_directory>
       <arguments>
-        <argument>load-business</argument>
-        <argument>--batch-id</argument>
-        <argument>${Internal.Workflow.ID}</argument>
+        <argument>
+          <value>load-business</value>
+          <hidden>N</hidden>
+        </argument>
+        <argument>
+          <value>--batch-id</value>
+          <hidden>N</hidden>
+        </argument>
+        <argument>
+          <value>${Internal.Workflow.ID}</value>
+          <hidden>N</hidden>
+        </argument>
       </arguments>
       <arg_from_previous>N</arg_from_previous>
       <set_logfile>N</set_logfile>
@@ -209,11 +262,26 @@
       <filename>${HOP_STEP_RUNNER}</filename>
       <work_directory>${PROJECT_HOME}</work_directory>
       <arguments>
-        <argument>log-failure</argument>
-        <argument>--batch-id</argument>
-        <argument>${Internal.Workflow.ID}</argument>
-        <argument>--triggered-by</argument>
-        <argument>${TRIGGERED_BY}</argument>
+        <argument>
+          <value>log-failure</value>
+          <hidden>N</hidden>
+        </argument>
+        <argument>
+          <value>--batch-id</value>
+          <hidden>N</hidden>
+        </argument>
+        <argument>
+          <value>${Internal.Workflow.ID}</value>
+          <hidden>N</hidden>
+        </argument>
+        <argument>
+          <value>--triggered-by</value>
+          <hidden>N</hidden>
+        </argument>
+        <argument>
+          <value>${TRIGGERED_BY}</value>
+          <hidden>N</hidden>
+        </argument>
       </arguments>
       <arg_from_previous>N</arg_from_previous>
       <set_logfile>N</set_logfile>
@@ -227,8 +295,8 @@
       <description>Record failure in Staging and Business logs.</description>
       <type>SHELL</type>
       <attributes/>
-      <xloc>780</xloc>
-      <yloc>360</yloc>
+      <xloc>816</xloc>
+      <yloc>368</yloc>
       <parallel>N</parallel>
       <attributes_hac/>
     </action>
@@ -238,8 +306,8 @@
       <description/>
       <type>ABORT</type>
       <attributes/>
-      <xloc>1020</xloc>
-      <yloc>360</yloc>
+      <xloc>1248</xloc>
+      <yloc>384</yloc>
       <parallel>N</parallel>
       <attributes_hac/>
     </action>

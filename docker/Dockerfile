@@ -9,12 +9,15 @@ COPY requirements.txt /opt/hop/projects/etl/requirements.txt
 RUN pip3 install --no-cache-dir --break-system-packages -r /opt/hop/projects/etl/requirements.txt
 
 COPY --chown=hop:hop . /opt/hop/projects/etl
-RUN chmod +x /opt/hop/projects/etl/scripts/hop_step.sh
+RUN chmod +x /opt/hop/projects/etl/scripts/hop_step.sh /opt/hop/projects/etl/docker/entrypoint.sh
 
 USER hop
 
-ENV HOP_PROJECT_NAME=etl \
+ENV HOP_HOME=/opt/hop \
+    HOP_PROJECT_NAME=etl \
     HOP_PROJECT_FOLDER=/opt/hop/projects/etl \
-    HOP_FILE_PATH=/opt/hop/projects/etl/workflows/main_etl.hwf \
     HOP_RUN_CONFIG=local \
-    HOP_RUN_PARAMETERS=HOP_STEP_RUNNER=/opt/hop/projects/etl/scripts/hop_step.sh
+    HOP_STEP_RUNNER=/opt/hop/projects/etl/scripts/hop_step.sh
+
+ENTRYPOINT ["/opt/hop/projects/etl/docker/entrypoint.sh"]
+CMD ["scheduler"]

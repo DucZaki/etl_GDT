@@ -1,5 +1,5 @@
 services:
-  hop-etl:
+  etl-scheduler:
     build:
       context: ..
       dockerfile: docker/Dockerfile
@@ -7,12 +7,14 @@ services:
     env_file:
       - ../.env
     environment:
+      HOP_HOME: /opt/hop
       HOP_IMPORT_ENVIRONMENT_VARIABLES: "Y"
+    command: ["scheduler"]
     volumes:
       - ../data:/opt/hop/projects/etl/data
       - ../logs:/opt/hop/projects/etl/logs
-      - ../metadata/rdbms:/opt/hop/projects/etl/metadata/rdbms
-    restart: "no"
+      - hop_config:/home/hop/.hop
+    restart: unless-stopped
 
   etl-api:
     build:
@@ -21,13 +23,17 @@ services:
     image: luneva-hop-etl:latest
     env_file:
       - ../.env
-    command: ["python3", "/opt/hop/projects/etl/api/app.py"]
+    environment:
+      HOP_HOME: /opt/hop
+      API_HOST: "0.0.0.0"
+      HOP_IMPORT_ENVIRONMENT_VARIABLES: "Y"
+    command: ["api"]
     ports:
-      - "8000:8000"
+      - "${API_PORT:-8000}:8000"
     volumes:
       - ../data:/opt/hop/projects/etl/data
       - ../logs:/opt/hop/projects/etl/logs
-      - ../metadata/rdbms:/opt/hop/projects/etl/metadata/rdbms
+      - hop_config:/home/hop/.hop
     restart: unless-stopped
 
   drive-watcher:
@@ -37,9 +43,33 @@ services:
     image: luneva-hop-etl:latest
     env_file:
       - ../.env
-    command: ["python3", "/opt/hop/projects/etl/scripts/drive_watcher.py"]
+    environment:
+      HOP_HOME: /opt/hop
+      HOP_IMPORT_ENVIRONMENT_VARIABLES: "Y"
+    command: ["watcher"]
     volumes:
       - ../data:/opt/hop/projects/etl/data
       - ../logs:/opt/hop/projects/etl/logs
-      - ../metadata/rdbms:/opt/hop/projects/etl/metadata/rdbms
+      - hop_config:/home/hop/.hop
     restart: unless-stopped
+
+  hop-once:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    image: luneva-hop-etl:latest
+    profiles: ["manual"]
+    env_file:
+      - ../.env
+    environment:
+      HOP_HOME: /opt/hop
+      HOP_IMPORT_ENVIRONMENT_VARIABLES: "Y"
+    command: ["once"]
+    volumes:
+      - ../data:/opt/hop/projects/etl/data
+      - ../logs:/opt/hop/projects/etl/logs
+      - hop_config:/home/hop/.hop
+    restart: "no"
+
+volumes:
+  hop_config:

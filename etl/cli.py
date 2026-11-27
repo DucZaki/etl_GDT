@@ -17,12 +17,14 @@ from etl.pipeline_steps import (
     validate_and_flag,
     write_logs,
 )
+from etl.sync_config import sync_config
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="LUNEVA ETL pipeline CLI")
     sub = parser.add_subparsers(dest="command", required=True)
 
+    sub.add_parser("sync-config", help="Generate Hop RDBMS JSONs and sync schedule from .env")
     sub.add_parser("reset-all", help="Reset Staging & Business DBs and clear staging init flag")
     sub.add_parser("mark-staging-init", help="Verify staging schema and write init flag")
 
@@ -50,7 +52,9 @@ def main(argv: list[str] | None = None) -> int:
     log = get_logger("etl.cli", settings.log_level)
 
     try:
-        if args.command == "reset-all":
+        if args.command == "sync-config":
+            res = sync_config(settings)
+        elif args.command == "reset-all":
             res = reset_all(settings)
         elif args.command == "mark-staging-init":
             res = mark_staging_init(settings)

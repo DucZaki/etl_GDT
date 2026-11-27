@@ -32,10 +32,13 @@ Google Drive (LUNEVA 16 & LUNEVA 18, sheet LadiPageMP / LadiPageGD)
 # Chạy unit test
 .\.venv\Scripts\python.exe -m pytest -q
 
+# Đồng bộ cấu hình .env sang Hop metadata & lịch chạy
+.\.venv\Scripts\python.exe -m etl.cli sync-config
+
 # Chạy 1 lượt ETL bằng Apache Hop CLI
 .\scripts\run_once.cmd
 
-# Chạy theo lịch (mặc định 15 phút/lần trong Apache Hop)
+# Chạy theo lịch cấu hình trong .env (ETL_SCHEDULE_MODE / ETL_SCHEDULE_MINUTES / ETL_SCHEDULE_DAILY_AT)
 .\scripts\run_scheduler.cmd
 
 # Khởi chạy REST API trigger & tra cứu (http://127.0.0.1:8000)

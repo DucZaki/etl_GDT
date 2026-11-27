@@ -127,3 +127,52 @@ def test_validation_normalization_and_hash_stability():
     assert res.clean_payload["phone_number"] == "912345678999"
     assert res.clean_payload["notes"] is None
     assert res.row_hash == compute_row_hash("LadiPageMP", res.clean_payload)
+
+
+def test_sync_config_writes_rdbms_and_schedule(tmp_path):
+    import json
+    import xml.etree.ElementTree as ET
+    from etl.config import DbConfig, Settings
+    from etl.sync_config import sync_config
+
+    wf_dir = tmp_path / "workflows"
+    wf_dir.mkdir(parents=True)
+    (wf_dir / "scheduled_etl.hwf").write_text(
+        '<?xml version="1.0" encoding="UTF-8"?><workflow><actions><action>'
+        "<type>SPECIAL</type><repeat>Y</repeat><schedulerType>1</schedulerType>"
+        "<intervalSeconds>0</intervalSeconds><intervalMinutes>15</intervalMinutes>"
+        "<hour>2</hour><minutes>0</minutes><doNotWaitOnFirstExecution>Y</doNotWaitOnFirstExecution>"
+        "</action></actions></workflow>",
+        encoding="utf-8",
+    )
+    settings = Settings(
+        drive_folder_id="f1",
+        target_sheets=("LadiPageMP",),
+        google_api_key="",
+        staging_db=DbConfig("stg-host", 5432, "postgres", "u1", "p1@@"),
+        business_db=DbConfig("biz-host", 5432, "postgres", "u2", "p2@@"),
+        batch_size=500,
+        log_level="INFO",
+        schedule_mode="daily",
+        schedule_minutes=15,
+        schedule_daily_at="03:45",
+        watch_interval_seconds=60,
+        api_host="0.0.0.0",
+        api_port=8000,
+        api_key="k",
+        hop_home="/opt/hop",
+        hop_project_name="etl",
+        hop_run_config="local",
+    )
+    sync_config(settings, root_dir=tmp_path)
+
+    stg = json.loads((tmp_path / "metadata" / "rdbms" / "staging_db.json").read_text(encoding="utf-8"))
+    assert stg["rdbms"]["POSTGRESQL"]["hostname"] == "stg-host"
+    assert stg["rdbms"]["POSTGRESQL"]["password"] == "p1@@"
+
+    root = ET.parse(wf_dir / "scheduled_etl.hwf").getroot()
+    action = root.find("./actions/action")
+    assert action.findtext("schedulerType") == "2"
+    assert action.findtext("hour") == "3"
+    assert action.findtext("minutes") == "45"
+

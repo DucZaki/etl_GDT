@@ -49,7 +49,9 @@ class Settings:
     business_db: DbConfig
     batch_size: int
     log_level: str
+    schedule_mode: str
     schedule_minutes: int
+    schedule_daily_at: str
     watch_interval_seconds: int
     api_host: str
     api_port: int
@@ -82,6 +84,9 @@ def load_settings(env_path: Path | None = None) -> Settings:
         for s in os.getenv("DRIVE_TARGET_SHEETS", "LadiPageMP,LadiPageGD").split(",")
         if s.strip()
     )
+    schedule_mode = os.getenv("ETL_SCHEDULE_MODE", "interval").strip().lower()
+    if schedule_mode not in ("interval", "daily", "off"):
+        schedule_mode = "interval"
     return Settings(
         drive_folder_id=os.getenv("DRIVE_FOLDER_ID", "1RpTQloCedjWesFJ5Hg4ZnQBDCgWVqhdp").strip(),
         target_sheets=sheets,
@@ -90,8 +95,10 @@ def load_settings(env_path: Path | None = None) -> Settings:
         business_db=_db_from_env("BUSINESS_DB"),
         batch_size=int(os.getenv("ETL_BATCH_SIZE", "1000")),
         log_level=os.getenv("ETL_LOG_LEVEL", "INFO").strip().upper(),
-        schedule_minutes=int(os.getenv("ETL_SCHEDULE_MINUTES", "15")),
-        watch_interval_seconds=int(os.getenv("DRIVE_WATCH_INTERVAL_SECONDS", "60")),
+        schedule_mode=schedule_mode,
+        schedule_minutes=max(1, int(os.getenv("ETL_SCHEDULE_MINUTES", "15"))),
+        schedule_daily_at=os.getenv("ETL_SCHEDULE_DAILY_AT", "02:00").strip(),
+        watch_interval_seconds=max(10, int(os.getenv("DRIVE_WATCH_INTERVAL_SECONDS", "60"))),
         api_host=os.getenv("API_HOST", "127.0.0.1").strip(),
         api_port=int(os.getenv("API_PORT", "8000")),
         api_key=os.getenv("API_KEY", "").strip(),
