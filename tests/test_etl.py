@@ -176,3 +176,20 @@ def test_sync_config_writes_rdbms_and_schedule(tmp_path):
     assert action.findtext("hour") == "3"
     assert action.findtext("minutes") == "45"
 
+
+def test_logger_routes_info_to_stdout_and_error_to_stderr(capsys):
+    import logging
+    from etl.logger import get_logger
+
+    name = "etl.test_streams"
+    logging.getLogger(name).handlers.clear()
+    log = get_logger(name, "INFO")
+    log.info("normal info line")
+    log.error("real error line")
+
+    captured = capsys.readouterr()
+    assert "normal info line" in captured.out
+    assert "normal info line" not in captured.err
+    assert "real error line" in captured.err
+    logging.getLogger(name).handlers.clear()
+
