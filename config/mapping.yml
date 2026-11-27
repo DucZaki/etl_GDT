@@ -1,0 +1,93 @@
+version: 1
+
+settings:
+  drive_folder_id: 1RpTQloCedjWesFJ5Hg4ZnQBDCgWVqhdp
+  sheet_whitelist:
+    - LadiPageMP
+    - LadiPageGD
+  fuzzy_rename_threshold: 0.86
+  default_timezone: "+07:00"
+
+datasets:
+  luneva_16:
+    file_pattern: '(?i)\bluneva[\s_-]*16\b.*\.xlsx$'
+    business_table: luneva_16_orders
+    key_column: data_code
+    columns:
+      - target: data_code
+        type: text
+        required: true
+        aliases: ["Data Code", "Order Code", "Ma data", "Ma don", "Unique Key"]
+      - target: order_at
+        type: timestamptz
+        aliases: ["Date and Time", "Date & Time", "Datetime", "Order Date", "Thoi gian", "Ngay dat"]
+      - target: customer_name
+        type: text
+        aliases: ["Customer Name", "Full Name", "Ten khach hang", "Ho ten"]
+      - target: phone_number
+        type: text
+        aliases: ["Phone Number", "Phone", "So dien thoai", "SDT"]
+      - target: address
+        type: text
+        aliases: ["Address", "Shipping Address", "Dia chi", "Dia chi giao hang"]
+      - target: order_details
+        type: text
+        aliases: ["Order Details", "Order Detail", "Chi tiet don hang", "Mo ta don hang"]
+      - target: notes
+        type: text
+        aliases: ["Notes", "Note", "Ghi chu", "Loi dan"]
+      - target: ads_staff_name
+        type: text
+        aliases: ["Ads Staff Name", "Ads Staff", "Nhan vien Ads", "Ten nhan vien chay ads"]
+      - target: product_name
+        type: text
+        aliases: ["Product Name", "Product", "Ten san pham", "San pham"]
+      - target: link
+        type: text
+        aliases: ["Link", "Landing Page", "URL", "Duong dan"]
+      - target: capture_form
+        type: text
+        aliases: ["Capture Form", "Ma form", "Form LadiPage"]
+
+  luneva_18:
+    file_pattern: '(?i)\bluneva[\s_-]*18\b.*\.xlsx$'
+    business_table: luneva_18_orders
+    key_column: data_code
+    columns:
+      - target: data_code
+        type: text
+        required: true
+        aliases: ["Data Code", "Order Code", "Ma data", "Ma don", "Unique Key"]
+      - target: order_at
+        type: timestamptz
+        aliases: ["Date and Time", "Date & Time", "Datetime", "Order Date", "Thoi gian", "Ngay dat"]
+      - target: customer_name
+        type: text
+        aliases: ["Customer Name", "Full Name", "Ten khach hang", "Ho ten"]
+      - target: phone_number
+        type: text
+        aliases: ["Phone Number", "Phone", "So dien thoai", "SDT"]
+      - target: address
+        type: text
+        aliases: ["Address", "Shipping Address", "Dia chi", "Dia chi giao hang"]
+      - target: classification
+        type: text
+        aliases: ["Classification", "Phan loai", "Mau sac/Kich co", "Tone mau", "Variant"]
+      - target: order_details
+        type: text
+        aliases: ["Order Details", "Order Detail", "Chi tiet don hang", "Mo ta don hang"]
+      - target: notes
+        type: text
+        aliases: ["Notes", "Note", "Ghi chu", "Loi dan"]
+      - target: ads_staff_name
+        type: text
+        aliases: ["Ads Staff Name", "Ads Staff", "Nhan vien Ads", "Ten nhan vien chay ads"]
+      - target: product_name
+        type: text
+        aliases: ["Product Name", "Product", "Ten san pham", "San pham"]
+      - target: link
+        type: text
+        aliases: ["Link", "Landing Page", "URL", "Duong dan"]
+      - target: capture_form
+        type: text
+        aliases: ["Capture Form", "Ma form", "Form LadiPage"]

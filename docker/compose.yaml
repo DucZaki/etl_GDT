@@ -1,0 +1,45 @@
+services:
+  hop-etl:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    image: luneva-hop-etl:latest
+    env_file:
+      - ../.env
+    environment:
+      HOP_IMPORT_ENVIRONMENT_VARIABLES: "Y"
+    volumes:
+      - ../data:/opt/hop/projects/etl/data
+      - ../logs:/opt/hop/projects/etl/logs
+      - ../metadata/rdbms:/opt/hop/projects/etl/metadata/rdbms
+    restart: "no"
+
+  etl-api:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    image: luneva-hop-etl:latest
+    env_file:
+      - ../.env
+    command: ["python3", "/opt/hop/projects/etl/api/app.py"]
+    ports:
+      - "8000:8000"
+    volumes:
+      - ../data:/opt/hop/projects/etl/data
+      - ../logs:/opt/hop/projects/etl/logs
+      - ../metadata/rdbms:/opt/hop/projects/etl/metadata/rdbms
+    restart: unless-stopped
+
+  drive-watcher:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    image: luneva-hop-etl:latest
+    env_file:
+      - ../.env
+    command: ["python3", "/opt/hop/projects/etl/scripts/drive_watcher.py"]
+    volumes:
+      - ../data:/opt/hop/projects/etl/data
+      - ../logs:/opt/hop/projects/etl/logs
+      - ../metadata/rdbms:/opt/hop/projects/etl/metadata/rdbms
+    restart: unless-stopped

@@ -1,0 +1,10 @@
+.venv/
+.git/
+.pytest_cache/
+__pycache__/
+data/incoming/*
+data/state/*
+logs/*
+.env
+metadata/rdbms/staging_db.json
+metadata/rdbms/business_db.json

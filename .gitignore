@@ -1,0 +1,29 @@
+# Secrets & local runtime state
+.env
+.env.*
+!.env.example
+metadata/rdbms/staging_db.json
+metadata/rdbms/business_db.json
+*.key
+*.pem
+*secret*.json
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Runtime data & logs
+data/incoming/*
+!data/incoming/.gitkeep
+data/state/*
+!data/state/.gitkeep
+logs/*
+!logs/.gitkeep
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+*.tmp
+*.bak

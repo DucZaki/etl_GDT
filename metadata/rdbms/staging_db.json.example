@@ -1,0 +1,18 @@
+{
+  "rdbms": {
+    "POSTGRESQL": {
+      "accessType": 0,
+      "pluginId": "POSTGRESQL",
+      "pluginName": "PostgreSQL",
+      "hostname": "aws-0-REGION.pooler.supabase.com",
+      "port": "5432",
+      "databaseName": "postgres",
+      "username": "postgres.STAGING_PROJECT_REF",
+      "password": "CHANGE_ME",
+      "attributes": {
+        "EXTRA_OPTION_POSTGRESQL.sslmode": "require"
+      }
+    }
+  },
+  "name": "staging_db"
+}
