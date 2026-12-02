@@ -1,21 +1,76 @@
 # LUNEVA Hybrid ETL (Google Drive -> Apache Hop -> Staging DB -> Business DB)
 
-## Kiến trúc tổng thể (Hybrid Apache Hop + Delta Flagging)
+Hệ thống ETL tự động đồng bộ dữ liệu đơn hàng **LUNEVA 16** và **LUNEVA 18** từ Google Drive (sheet `LadiPageMP`, `LadiPageGD`) qua **Apache Hop 2.20.0** vào 2 database PostgreSQL tách biệt (**Staging DB** và **Business DB**).
+
+---
+
+## Kiến trúc & Luồng hoạt động
 
 ```text
 Google Drive (LUNEVA 16 & LUNEVA 18, sheet LadiPageMP / LadiPageGD)
   └─► Apache Hop Workflow (workflows/main_etl.hwf)
         ├─► Check Staging Initialized (TABLE_EXISTS trên Staging DB: public.stg_luneva_16)
-        │     ├─► [Chưa có] Init Staging Schema (sql/staging/01_init_staging.sql)
+        │     ├─► [Chưa có] Init Staging Schema (sql/staging/01_init_staging.sql, bật RLS)
         │     └─► [Đã có]   Bỏ qua Init Staging Schema
-        ├─► 1. Fetch Drive -> CSV (etl.cli fetch-drive: tải Excel, mapping động, so hash với Staging DB gắn cờ NEW / UPDATED / UNCHANGED)
-        ├─► 2. Stage & Validate (pipelines/01_stage_and_validate.hpl: lọc chỉ giữ NEW/UPDATED -> chuẩn hóa -> khử trùng -> Upsert Staging DB; thiếu Data Code ghi logs/rejects_*.log)
-        ├─► 3. Staging -> Business (pipelines/02_staging_to_business.hpl: chỉ đọc dòng NEW/UPDATED -> Insert/Update vào public.luneva_16_orders & public.luneva_18_orders)
+        ├─► 1. Fetch Drive -> CSV (etl.cli fetch-drive: tải Excel, mapping cột động, so row_hash gắn cờ NEW / UPDATED / UNCHANGED)
+        ├─► 2. Stage & Validate (pipelines/01_stage_and_validate.hpl: chỉ giữ NEW/UPDATED -> chuẩn hóa -> khử trùng -> Upsert Staging DB; thiếu Data Code ghi logs/rejects_*.log)
+        ├─► 3. Staging -> Business (pipelines/02_staging_to_business.hpl: chỉ đọc NEW/UPDATED -> Insert/Update vào luneva_16_orders & luneva_18_orders)
         ├─► Mark Staging Synced (cập nhật sync_flag = 'UNCHANGED' trên Staging DB)
-        └─► 4. Cleanup Temp CSV (khi có lỗi ghi vào logs/etl_errors.log; không lưu bảng log trên Business DB)
+        └─► 4. Cleanup Temp CSV (khi có lỗi ghi logs/etl_errors.log; Business DB không lưu bảng log)
 ```
 
-## Lệnh vận hành nhanh (Windows)
+### Điểm nổi bật
+- **Mapping cột động (`config/mapping.yml`)**: tự nhận diện khi file Drive đảo cột, đổi tên cột (`aliases` + fuzzy matching), hoặc thêm cột thừa; giữ chặt quy tắc chỉ đọc đúng cột `"Capture Form"`.
+- **Chỉ chuẩn hóa & nạp dữ liệu thay đổi**: so sánh `row_hash` (SHA-256) theo khóa `data_code` với Staging DB; dòng `UNCHANGED` bị lọc bỏ ngay đầu pipeline Hop.
+- **Bảo mật & sạch sẽ**: Business DB chỉ chứa 2 bảng đích (`luneva_16_orders`, `luneva_18_orders`); toàn bộ bảng trên Staging DB & Business DB đều bật Row Level Security (RLS); log lỗi chỉ ghi ra file `logs/etl_errors.log` và `logs/rejects_*.log` khi phát sinh lỗi.
+
+---
+
+## Cài đặt & Chạy bằng Docker trên máy khác
+
+> Yêu cầu máy mới đã cài **Docker Desktop** (Windows/Mac) hoặc **Docker + Docker Compose** (Linux).
+
+### 1. Clone repo & tạo file `.env`
+```bash
+git clone https://github.com/DucZaki/etl_GDT.git
+cd etl_GDT
+cp .env.example .env
+```
+*(Windows PowerShell dùng: `Copy-Item .env.example .env`)*
+
+Mở file `.env` điền thông tin 2 Supabase DB (`STAGING_DB_*`, `BUSINESS_DB_*`), `API_KEY`, và lịch chạy (`ETL_SCHEDULE_MODE`, `ETL_SCHEDULE_MINUTES`, `ETL_SCHEDULE_DAILY_AT`).
+
+### 2. Build & chạy toàn bộ dịch vụ nền
+```bash
+docker compose -f docker/compose.yaml up -d --build
+```
+Lệnh này khởi chạy 3 container:
+- `etl-scheduler`: tự động chạy ETL theo lịch trong `.env`.
+- `etl-api`: REST API trigger & tra cứu dữ liệu ở cổng `8000` (hoặc `API_PORT`).
+- `drive-watcher`: lắng nghe thay đổi file trên Google Drive để tự trigger ETL.
+
+### 3. Các lệnh Docker thường dùng
+```bash
+# Chỉ chạy 1 lượt ETL thủ công rồi tự thoát
+docker compose -f docker/compose.yaml --profile manual run --rm hop-once
+
+# Kiểm tra trạng thái container
+docker compose -f docker/compose.yaml ps
+
+# Xem log chạy trực tiếp
+docker compose -f docker/compose.yaml logs -f etl-scheduler
+
+# Dừng toàn bộ container
+docker compose -f docker/compose.yaml down
+
+# Cập nhật code mới từ GitHub và build lại
+git pull origin main
+docker compose -f docker/compose.yaml up -d --build
+```
+
+---
+
+## Chạy trực tiếp trên Windows (không qua Docker)
 
 ```powershell
 # Chạy unit test
@@ -39,3 +94,17 @@ Google Drive (LUNEVA 16 & LUNEVA 18, sheet LadiPageMP / LadiPageGD)
 # Mở Apache Hop GUI
 .\scripts\start_hop_gui.cmd
 ```
+
+---
+
+## REST API Trigger & Tra cứu
+
+Gửi header `X-API-Key: <API_KEY>` cho các endpoint `/api/*`:
+
+- `GET /health` — Kiểm tra trạng thái Staging DB & Business DB
+- `POST /api/v1/etl/trigger` — Trigger chạy `workflows/main_etl.hwf` (body tùy chọn `{"wait": true}`)
+- `GET /api/v1/etl/trigger/status` — Xem trạng thái lượt trigger gần nhất
+- `GET /api/v1/summary` — Thống kê số dòng hiện có trên Business DB & Staging DB
+- `GET /api/v1/luneva-16` / `GET /api/v1/luneva-16/<data_code>` — Tra cứu đơn LUNEVA 16
+- `GET /api/v1/luneva-18` / `GET /api/v1/luneva-18/<data_code>` — Tra cứu đơn LUNEVA 18
+- `GET /api/v1/etl/errors` — Đọc log lỗi từ `logs/etl_errors.log`
