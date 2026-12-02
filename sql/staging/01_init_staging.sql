@@ -3,23 +3,25 @@
 -- =============================================================================
 
 CREATE TABLE IF NOT EXISTS public.stg_luneva_16 (
-    stg_id        BIGSERIAL PRIMARY KEY,
-    batch_id      TEXT NOT NULL,
-    source_file   TEXT NOT NULL,
-    source_sheet  TEXT NOT NULL,
-    source_row    INTEGER,
-    data_code     TEXT NOT NULL,
-    order_at      TIMESTAMP,
-    customer_name TEXT,
-    phone_number  TEXT,
-    address       TEXT,
-    order_details TEXT,
-    notes         TEXT,
+    stg_id         BIGSERIAL PRIMARY KEY,
+    batch_id       TEXT NOT NULL,
+    source_file    TEXT NOT NULL,
+    source_sheet   TEXT NOT NULL,
+    source_row     INTEGER,
+    data_code      TEXT NOT NULL UNIQUE,
+    order_at       TIMESTAMP,
+    customer_name  TEXT,
+    phone_number   TEXT,
+    address        TEXT,
+    order_details  TEXT,
+    notes          TEXT,
     ads_staff_name TEXT,
-    product_name  TEXT,
-    link          TEXT,
-    capture_form  TEXT,
-    loaded_at     TIMESTAMPTZ NOT NULL DEFAULT now()
+    product_name   TEXT,
+    link           TEXT,
+    capture_form   TEXT,
+    row_hash       TEXT NOT NULL,
+    sync_flag      TEXT NOT NULL DEFAULT 'NEW',
+    loaded_at      TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 CREATE TABLE IF NOT EXISTS public.stg_luneva_18 (
@@ -28,7 +30,7 @@ CREATE TABLE IF NOT EXISTS public.stg_luneva_18 (
     source_file    TEXT NOT NULL,
     source_sheet   TEXT NOT NULL,
     source_row     INTEGER,
-    data_code      TEXT NOT NULL,
+    data_code      TEXT NOT NULL UNIQUE,
     order_at       TIMESTAMP,
     customer_name  TEXT,
     phone_number   TEXT,
@@ -40,6 +42,8 @@ CREATE TABLE IF NOT EXISTS public.stg_luneva_18 (
     product_name   TEXT,
     link           TEXT,
     capture_form   TEXT,
+    row_hash       TEXT NOT NULL,
+    sync_flag      TEXT NOT NULL DEFAULT 'NEW',
     loaded_at      TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
@@ -65,8 +69,8 @@ CREATE TABLE IF NOT EXISTS public.stg_file_state (
     checked_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
-CREATE INDEX IF NOT EXISTS idx_stg_l16_code ON public.stg_luneva_16 (data_code);
-CREATE INDEX IF NOT EXISTS idx_stg_l18_code ON public.stg_luneva_18 (data_code);
+CREATE INDEX IF NOT EXISTS idx_stg_l16_flag ON public.stg_luneva_16 (sync_flag);
+CREATE INDEX IF NOT EXISTS idx_stg_l18_flag ON public.stg_luneva_18 (sync_flag);
 CREATE INDEX IF NOT EXISTS idx_stg_drift_batch ON public.stg_schema_drift (batch_id);
 
 ALTER TABLE public.stg_luneva_16 ENABLE ROW LEVEL SECURITY;

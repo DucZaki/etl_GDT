@@ -38,6 +38,7 @@
        order_details, notes, ads_staff_name, product_name, link,
        capture_form, source_file, source_sheet
   FROM public.stg_luneva_16
+ WHERE sync_flag IN ('NEW', 'UPDATED')
  ORDER BY stg_id;</sql>
     <limit>0</limit>
     <lookup/>
@@ -94,6 +95,7 @@
        classification, order_details, notes, ads_staff_name, product_name,
        link, capture_form, source_file, source_sheet
   FROM public.stg_luneva_18
+ WHERE sync_flag IN ('NEW', 'UPDATED')
  ORDER BY stg_id;</sql>
     <limit>0</limit>
     <lookup/>

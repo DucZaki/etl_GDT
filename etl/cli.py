@@ -7,7 +7,7 @@ import sys
 import uuid
 
 from etl.config import load_settings
-from etl.drive_export import cleanup_batch, fetch_drive_to_csv, mark_staging_init, reset_all
+from etl.drive_export import cleanup_batch, fetch_drive_to_csv, reset_all
 from etl.logger import get_logger
 from etl.sync_config import sync_config
 
@@ -17,8 +17,7 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
 
     sub.add_parser("sync-config", help="Sync .env into Hop RDBMS JSONs and scheduled_etl.hwf")
-    sub.add_parser("reset-all", help="Reset Staging & Business DBs and clear staging init flag")
-    sub.add_parser("mark-staging-init", help="Verify staging schema and write init flag")
+    sub.add_parser("reset-all", help="Reset Staging & Business DBs")
 
     p_fetch = sub.add_parser("fetch-drive", help="Download Drive files & export mapped CSVs for Hop")
     p_fetch.add_argument("--batch-id", default=str(uuid.uuid4()))
@@ -40,8 +39,6 @@ def main(argv: list[str] | None = None) -> int:
             res = sync_config(settings)
         elif args.command == "reset-all":
             res = reset_all(settings)
-        elif args.command == "mark-staging-init":
-            res = mark_staging_init(settings)
         elif args.command == "fetch-drive":
             res = fetch_drive_to_csv(settings, args.batch_id)
         elif args.command == "cleanup":

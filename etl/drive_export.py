@@ -1,7 +1,8 @@
-"""Minimal Python helper for Hybrid ETL: download Drive files & map dynamic headers to CSV."""
+"""Minimal Python helper for Hybrid ETL: download Drive files, map headers, flag NEW/UPDATED/UNCHANGED."""
 from __future__ import annotations
 
 import csv
+import hashlib
 import shutil
 from datetime import date, datetime
 from pathlib import Path
@@ -9,7 +10,7 @@ from typing import Any
 
 from openpyxl import load_workbook
 
-from etl.config import INCOMING_DIR, SQL_DIR, STAGING_INIT_FLAG, STATE_DIR, Settings
+from etl.config import INCOMING_DIR, SQL_DIR, Settings
 from etl.db import connect_db, run_sql_file
 from etl.drive import download_to_path, list_folder_files
 from etl.logger import get_logger
@@ -27,8 +28,18 @@ def _csv_val(val: Any, col: str) -> str:
     return str(val).replace("\r\n", " ").replace("\n", " ").strip()
 
 
+def _row_hash(values: list[str]) -> str:
+    return hashlib.sha256("\x1f".join(values).encode("utf-8")).hexdigest()
+
+
+def _load_existing_hashes(stg_conn, table_name: str) -> dict[str, str]:
+    with stg_conn.cursor() as cur:
+        cur.execute(f"SELECT data_code, row_hash FROM public.{table_name};")
+        return {code: (rhash or "") for code, rhash in cur.fetchall() if code}
+
+
 def reset_all(settings: Settings) -> dict[str, Any]:
-    """Wipe Staging & Business DBs and clear staging_initialized.flag."""
+    """Wipe Staging & Business DBs."""
     stg = connect_db(settings.staging_db)
     try:
         with stg.cursor() as cur:
@@ -40,9 +51,6 @@ def reset_all(settings: Settings) -> dict[str, Any]:
     finally:
         stg.close()
 
-    if STAGING_INIT_FLAG.exists():
-        STAGING_INIT_FLAG.unlink()
-
     biz = connect_db(settings.business_db)
     try:
         run_sql_file(biz, SQL_DIR / "business" / "00_reset_business.sql")
@@ -52,23 +60,8 @@ def reset_all(settings: Settings) -> dict[str, Any]:
     return {"status": "reset_ok"}
 
 
-def mark_staging_init(settings: Settings) -> dict[str, Any]:
-    """Verify Staging DB tables exist and create staging_initialized.flag."""
-    stg = connect_db(settings.staging_db)
-    try:
-        with stg.cursor() as cur:
-            cur.execute("SELECT to_regclass('public.stg_luneva_16');")
-            if cur.fetchone()[0] is None:
-                run_sql_file(stg, SQL_DIR / "staging" / "01_init_staging.sql")
-    finally:
-        stg.close()
-    STATE_DIR.mkdir(parents=True, exist_ok=True)
-    STAGING_INIT_FLAG.write_text(datetime.now().isoformat(), encoding="utf-8")
-    return {"flag": str(STAGING_INIT_FLAG)}
-
-
 def fetch_drive_to_csv(settings: Settings, batch_id: str) -> dict[str, Any]:
-    """Download LUNEVA 16 & 18 from Drive, map dynamic headers, write clean CSVs for Apache Hop."""
+    """Download LUNEVA 16 & 18, map dynamic headers, flag NEW/UPDATED/UNCHANGED vs Staging DB."""
     log = get_logger("etl.drive_export", settings.log_level)
     cfg = load_mapping()
     files = list_folder_files(settings.drive_folder_id or cfg.drive_folder_id, settings.google_api_key)
@@ -81,15 +74,26 @@ def fetch_drive_to_csv(settings: Settings, batch_id: str) -> dict[str, Any]:
         shutil.rmtree(out_dir, ignore_errors=True)
     out_dir.mkdir(parents=True, exist_ok=True)
 
+    stg = connect_db(settings.staging_db)
+    try:
+        existing_by_ds = {
+            "luneva_16": _load_existing_hashes(stg, "stg_luneva_16"),
+            "luneva_18": _load_existing_hashes(stg, "stg_luneva_18"),
+        }
+    finally:
+        stg.close()
+
     drift_rows: list[list[str]] = []
-    counts: dict[str, int] = {}
+    counts: dict[str, dict[str, int]] = {}
     file_states: list[tuple] = []
 
     for df, spec in matched:
         xlsx_path, file_hash, size_bytes = download_to_path(df, out_dir)
         file_states.append((df.file_id, df.name, spec.name, file_hash, size_bytes))
         csv_path = out_dir / f"{spec.name}.csv"
-        header_cols = ["batch_id", "source_file", "source_sheet", "source_row", *spec.target_names]
+        header_cols = ["batch_id", "source_file", "source_sheet", "source_row", *spec.target_names, "row_hash", "sync_flag"]
+        existing = existing_by_ds.get(spec.name, {})
+        ds_counts = {"NEW": 0, "UPDATED": 0, "UNCHANGED": 0}
 
         wb = load_workbook(xlsx_path, read_only=True, data_only=True)
         try:
@@ -115,17 +119,31 @@ def fetch_drive_to_csv(settings: Settings, batch_id: str) -> dict[str, Any]:
                         if not any(v is not None and str(v).strip() != "" for v in row):
                             continue
                         mapped = res.extract_mapped_row(row)
-                        writer.writerow(
-                            [batch_id, df.name, sname, rnum]
-                            + [_csv_val(mapped.get(c), c) for c in spec.target_names]
-                        )
-                        counts[spec.name] = counts.get(spec.name, 0) + 1
+                        vals = [_csv_val(mapped.get(c), c) for c in spec.target_names]
+                        rhash = _row_hash(vals)
+                        code = vals[0]
+                        if not code or code not in existing:
+                            flag = "NEW"
+                        elif existing[code] != rhash:
+                            flag = "UPDATED"
+                        else:
+                            flag = "UNCHANGED"
+                        ds_counts[flag] += 1
+                        writer.writerow([batch_id, df.name, sname, rnum, *vals, rhash, flag])
                 if sheets_ok == 0:
                     raise RuntimeError(f"Workbook {df.name} has no whitelisted sheets {cfg.sheet_whitelist}")
         finally:
             wb.close()
         xlsx_path.unlink(missing_ok=True)
-        log.info("Exported %d rows from %s -> %s", counts.get(spec.name, 0), df.name, csv_path.name)
+        counts[spec.name] = ds_counts
+        log.info(
+            "Exported %s -> %s (NEW=%d, UPDATED=%d, UNCHANGED=%d)",
+            df.name,
+            csv_path.name,
+            ds_counts["NEW"],
+            ds_counts["UPDATED"],
+            ds_counts["UNCHANGED"],
+        )
 
     with (out_dir / "schema_drift.csv").open("w", newline="", encoding="utf-8") as fh:
         w = csv.writer(fh)

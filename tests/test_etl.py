@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from etl.drive import normalize_filename
-from etl.drive_export import _csv_val
+from etl.drive_export import _csv_val, _row_hash
 from etl.mapping import (
     MappingError,
     is_whitelisted_sheet,
@@ -73,6 +73,8 @@ def test_csv_val_formatting():
     assert _csv_val(datetime(2026, 11, 9, 14, 47, 23), "order_at") == "2026-11-09 14:47:23"
     assert _csv_val("  hello\nworld  ", "notes") == "hello world"
     assert _csv_val(None, "notes") == ""
+    assert _row_hash(["GDT01", "Alice"]) == _row_hash(["GDT01", "Alice"])
+    assert _row_hash(["GDT01", "Alice"]) != _row_hash(["GDT01", "Bob"])
 
 
 def test_sync_config_writes_rdbms_and_schedule(tmp_path):

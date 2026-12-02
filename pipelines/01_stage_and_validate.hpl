@@ -23,6 +23,11 @@
   <order>
     <hop>
       <from>Read LUNEVA 16 CSV</from>
+      <to>Filter Changed 16</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>Filter Changed 16</from>
       <to>Trim Strings 16</to>
       <enabled>Y</enabled>
     </hop>
@@ -59,6 +64,11 @@
 
     <hop>
       <from>Read LUNEVA 18 CSV</from>
+      <to>Filter Changed 18</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>Filter Changed 18</from>
       <to>Trim Strings 18</to>
       <enabled>Y</enabled>
     </hop>
@@ -135,9 +145,32 @@
       <field><name>product_name</name><type>String</type><format/><currency/><decimal>.</decimal><group>,</group><length>-1</length><precision>-1</precision><trim_type>none</trim_type></field>
       <field><name>link</name><type>String</type><format/><currency/><decimal>.</decimal><group>,</group><length>-1</length><precision>-1</precision><trim_type>none</trim_type></field>
       <field><name>capture_form</name><type>String</type><format/><currency/><decimal>.</decimal><group>,</group><length>-1</length><precision>-1</precision><trim_type>none</trim_type></field>
+      <field><name>row_hash</name><type>String</type><format/><currency/><decimal>.</decimal><group>,</group><length>-1</length><precision>-1</precision><trim_type>none</trim_type></field>
+      <field><name>sync_flag</name><type>String</type><format/><currency/><decimal>.</decimal><group>,</group><length>-1</length><precision>-1</precision><trim_type>none</trim_type></field>
     </fields>
     <attributes/>
     <GUI><xloc>100</xloc><yloc>100</yloc></GUI>
+  </transform>
+
+  <transform>
+    <name>Filter Changed 16</name>
+    <type>FilterRows</type>
+    <distribute>Y</distribute>
+    <copies>1</copies>
+    <partitioning><method>none</method><schema_name/></partitioning>
+    <send_true_to>Trim Strings 16</send_true_to>
+    <send_false_to/>
+    <compare>
+      <condition>
+        <negated>N</negated>
+        <leftvalue>sync_flag</leftvalue>
+        <function>&lt;&gt;</function>
+        <rightvalue/>
+        <value><name>constant</name><type>String</type><text>UNCHANGED</text><length>-1</length><precision>-1</precision><isnull>N</isnull><mask/></value>
+      </condition>
+    </compare>
+    <attributes/>
+    <GUI><xloc>200</xloc><yloc>100</yloc></GUI>
   </transform>
 
   <transform>
@@ -292,35 +325,40 @@
 
   <transform>
     <name>Load stg_luneva_16</name>
-    <type>TableOutput</type>
+    <type>InsertUpdate</type>
     <distribute>Y</distribute>
     <copies>1</copies>
     <partitioning><method>none</method><schema_name/></partitioning>
     <connection>staging_db</connection>
-    <schema>public</schema>
-    <table>stg_luneva_16</table>
-    <commit>1000</commit>
-    <truncate>Y</truncate>
-    <ignore_errors>N</ignore_errors>
-    <use_batch>Y</use_batch>
-    <specify_fields>Y</specify_fields>
-    <fields>
-      <field><column_name>batch_id</column_name><stream_name>batch_id</stream_name></field>
-      <field><column_name>source_file</column_name><stream_name>source_file</stream_name></field>
-      <field><column_name>source_sheet</column_name><stream_name>source_sheet</stream_name></field>
-      <field><column_name>source_row</column_name><stream_name>source_row</stream_name></field>
-      <field><column_name>data_code</column_name><stream_name>data_code</stream_name></field>
-      <field><column_name>order_at</column_name><stream_name>order_at</stream_name></field>
-      <field><column_name>customer_name</column_name><stream_name>customer_name</stream_name></field>
-      <field><column_name>phone_number</column_name><stream_name>phone_number</stream_name></field>
-      <field><column_name>address</column_name><stream_name>address</stream_name></field>
-      <field><column_name>order_details</column_name><stream_name>order_details</stream_name></field>
-      <field><column_name>notes</column_name><stream_name>notes</stream_name></field>
-      <field><column_name>ads_staff_name</column_name><stream_name>ads_staff_name</stream_name></field>
-      <field><column_name>product_name</column_name><stream_name>product_name</stream_name></field>
-      <field><column_name>link</column_name><stream_name>link</stream_name></field>
-      <field><column_name>capture_form</column_name><stream_name>capture_form</stream_name></field>
-    </fields>
+    <commit>500</commit>
+    <update_bypassed>N</update_bypassed>
+    <lookup>
+      <schema>public</schema>
+      <table>stg_luneva_16</table>
+      <key>
+        <name>data_code</name>
+        <field>data_code</field>
+        <condition>=</condition>
+        <name2/>
+      </key>
+      <value><name>batch_id</name><rename>batch_id</rename><update>Y</update></value>
+      <value><name>source_file</name><rename>source_file</rename><update>Y</update></value>
+      <value><name>source_sheet</name><rename>source_sheet</rename><update>Y</update></value>
+      <value><name>source_row</name><rename>source_row</rename><update>Y</update></value>
+      <value><name>data_code</name><rename>data_code</rename><update>N</update></value>
+      <value><name>order_at</name><rename>order_at</rename><update>Y</update></value>
+      <value><name>customer_name</name><rename>customer_name</rename><update>Y</update></value>
+      <value><name>phone_number</name><rename>phone_number</rename><update>Y</update></value>
+      <value><name>address</name><rename>address</rename><update>Y</update></value>
+      <value><name>order_details</name><rename>order_details</rename><update>Y</update></value>
+      <value><name>notes</name><rename>notes</rename><update>Y</update></value>
+      <value><name>ads_staff_name</name><rename>ads_staff_name</rename><update>Y</update></value>
+      <value><name>product_name</name><rename>product_name</rename><update>Y</update></value>
+      <value><name>link</name><rename>link</rename><update>Y</update></value>
+      <value><name>capture_form</name><rename>capture_form</rename><update>Y</update></value>
+      <value><name>row_hash</name><rename>row_hash</rename><update>Y</update></value>
+      <value><name>sync_flag</name><rename>sync_flag</rename><update>Y</update></value>
+    </lookup>
     <attributes/>
     <GUI><xloc>1080</xloc><yloc>100</yloc></GUI>
   </transform>
@@ -361,9 +399,32 @@
       <field><name>product_name</name><type>String</type><format/><currency/><decimal>.</decimal><group>,</group><length>-1</length><precision>-1</precision><trim_type>none</trim_type></field>
       <field><name>link</name><type>String</type><format/><currency/><decimal>.</decimal><group>,</group><length>-1</length><precision>-1</precision><trim_type>none</trim_type></field>
       <field><name>capture_form</name><type>String</type><format/><currency/><decimal>.</decimal><group>,</group><length>-1</length><precision>-1</precision><trim_type>none</trim_type></field>
+      <field><name>row_hash</name><type>String</type><format/><currency/><decimal>.</decimal><group>,</group><length>-1</length><precision>-1</precision><trim_type>none</trim_type></field>
+      <field><name>sync_flag</name><type>String</type><format/><currency/><decimal>.</decimal><group>,</group><length>-1</length><precision>-1</precision><trim_type>none</trim_type></field>
     </fields>
     <attributes/>
     <GUI><xloc>100</xloc><yloc>340</yloc></GUI>
+  </transform>
+
+  <transform>
+    <name>Filter Changed 18</name>
+    <type>FilterRows</type>
+    <distribute>Y</distribute>
+    <copies>1</copies>
+    <partitioning><method>none</method><schema_name/></partitioning>
+    <send_true_to>Trim Strings 18</send_true_to>
+    <send_false_to/>
+    <compare>
+      <condition>
+        <negated>N</negated>
+        <leftvalue>sync_flag</leftvalue>
+        <function>&lt;&gt;</function>
+        <rightvalue/>
+        <value><name>constant</name><type>String</type><text>UNCHANGED</text><length>-1</length><precision>-1</precision><isnull>N</isnull><mask/></value>
+      </condition>
+    </compare>
+    <attributes/>
+    <GUI><xloc>200</xloc><yloc>340</yloc></GUI>
   </transform>
 
   <transform>
@@ -519,36 +580,41 @@
 
   <transform>
     <name>Load stg_luneva_18</name>
-    <type>TableOutput</type>
+    <type>InsertUpdate</type>
     <distribute>Y</distribute>
     <copies>1</copies>
     <partitioning><method>none</method><schema_name/></partitioning>
     <connection>staging_db</connection>
-    <schema>public</schema>
-    <table>stg_luneva_18</table>
-    <commit>1000</commit>
-    <truncate>Y</truncate>
-    <ignore_errors>N</ignore_errors>
-    <use_batch>Y</use_batch>
-    <specify_fields>Y</specify_fields>
-    <fields>
-      <field><column_name>batch_id</column_name><stream_name>batch_id</stream_name></field>
-      <field><column_name>source_file</column_name><stream_name>source_file</stream_name></field>
-      <field><column_name>source_sheet</column_name><stream_name>source_sheet</stream_name></field>
-      <field><column_name>source_row</column_name><stream_name>source_row</stream_name></field>
-      <field><column_name>data_code</column_name><stream_name>data_code</stream_name></field>
-      <field><column_name>order_at</column_name><stream_name>order_at</stream_name></field>
-      <field><column_name>customer_name</column_name><stream_name>customer_name</stream_name></field>
-      <field><column_name>phone_number</column_name><stream_name>phone_number</stream_name></field>
-      <field><column_name>address</column_name><stream_name>address</stream_name></field>
-      <field><column_name>classification</column_name><stream_name>classification</stream_name></field>
-      <field><column_name>order_details</column_name><stream_name>order_details</stream_name></field>
-      <field><column_name>notes</column_name><stream_name>notes</stream_name></field>
-      <field><column_name>ads_staff_name</column_name><stream_name>ads_staff_name</stream_name></field>
-      <field><column_name>product_name</column_name><stream_name>product_name</stream_name></field>
-      <field><column_name>link</column_name><stream_name>link</stream_name></field>
-      <field><column_name>capture_form</column_name><stream_name>capture_form</stream_name></field>
-    </fields>
+    <commit>500</commit>
+    <update_bypassed>N</update_bypassed>
+    <lookup>
+      <schema>public</schema>
+      <table>stg_luneva_18</table>
+      <key>
+        <name>data_code</name>
+        <field>data_code</field>
+        <condition>=</condition>
+        <name2/>
+      </key>
+      <value><name>batch_id</name><rename>batch_id</rename><update>Y</update></value>
+      <value><name>source_file</name><rename>source_file</rename><update>Y</update></value>
+      <value><name>source_sheet</name><rename>source_sheet</rename><update>Y</update></value>
+      <value><name>source_row</name><rename>source_row</rename><update>Y</update></value>
+      <value><name>data_code</name><rename>data_code</rename><update>N</update></value>
+      <value><name>order_at</name><rename>order_at</rename><update>Y</update></value>
+      <value><name>customer_name</name><rename>customer_name</rename><update>Y</update></value>
+      <value><name>phone_number</name><rename>phone_number</rename><update>Y</update></value>
+      <value><name>address</name><rename>address</rename><update>Y</update></value>
+      <value><name>classification</name><rename>classification</rename><update>Y</update></value>
+      <value><name>order_details</name><rename>order_details</rename><update>Y</update></value>
+      <value><name>notes</name><rename>notes</rename><update>Y</update></value>
+      <value><name>ads_staff_name</name><rename>ads_staff_name</rename><update>Y</update></value>
+      <value><name>product_name</name><rename>product_name</rename><update>Y</update></value>
+      <value><name>link</name><rename>link</rename><update>Y</update></value>
+      <value><name>capture_form</name><rename>capture_form</rename><update>Y</update></value>
+      <value><name>row_hash</name><rename>row_hash</rename><update>Y</update></value>
+      <value><name>sync_flag</name><rename>sync_flag</rename><update>Y</update></value>
+    </lookup>
     <attributes/>
     <GUI><xloc>1080</xloc><yloc>340</yloc></GUI>
   </transform>

@@ -13,8 +13,6 @@ MAPPING_PATH = ROOT_DIR / "config" / "mapping.yml"
 SQL_DIR = ROOT_DIR / "sql"
 DATA_DIR = ROOT_DIR / "data"
 INCOMING_DIR = DATA_DIR / "incoming"
-STATE_DIR = DATA_DIR / "state"
-STAGING_INIT_FLAG = STATE_DIR / "staging_initialized.flag"
 LOGS_DIR = ROOT_DIR / "logs"
 
 
