@@ -157,9 +157,7 @@ def index():
                 "GET /api/v1/luneva-16/<data_code>",
                 "GET /api/v1/luneva-18",
                 "GET /api/v1/luneva-18/<data_code>",
-                "GET /api/v1/etl/runs",
-                "GET /api/v1/etl/rejects",
-                "GET /api/v1/etl/schema-drift",
+                "GET /api/v1/etl/errors",
             ],
         }
     )
@@ -231,11 +229,7 @@ def summary():
             (SELECT count(*) FROM public.stg_schema_drift) AS schema_drift_events
         """,
     )
-    last_run = one_db(
-        "business",
-        "SELECT * FROM public.etl_run_log ORDER BY run_id DESC LIMIT 1",
-    )
-    return jsonify({"business": biz_counts, "staging": stg_counts, "last_run": last_run})
+    return jsonify({"business": biz_counts, "staging": stg_counts})
 
 
 def _list_orders(table: str, has_classification: bool):
@@ -299,25 +293,14 @@ def get_luneva_18(data_code: str):
     return jsonify(row)
 
 
-@app.get("/api/v1/etl/runs")
-def list_runs():
-    limit, offset = paging()
-    rows = query_db("business", "SELECT * FROM public.etl_run_log ORDER BY run_id DESC LIMIT %s OFFSET %s", (limit, offset))
-    return jsonify({"data": rows})
-
-
-@app.get("/api/v1/etl/rejects")
-def list_rejects():
-    limit, offset = paging()
-    rows = query_db("business", "SELECT * FROM public.etl_rejects ORDER BY reject_id DESC LIMIT %s OFFSET %s", (limit, offset))
-    return jsonify({"data": rows})
-
-
-@app.get("/api/v1/etl/schema-drift")
-def list_drift():
-    limit, offset = paging()
-    rows = query_db("business", "SELECT * FROM public.etl_schema_drift ORDER BY drift_id DESC LIMIT %s OFFSET %s", (limit, offset))
-    return jsonify({"data": rows})
+@app.get("/api/v1/etl/errors")
+def list_errors():
+    limit, _ = paging()
+    err_file = ROOT_DIR / "logs" / "etl_errors.log"
+    if not err_file.exists():
+        return jsonify({"errors": []})
+    lines = err_file.read_text(encoding="utf-8", errors="replace").splitlines()
+    return jsonify({"errors": lines[-limit:]})
 
 
 @app.errorhandler(HTTPException)

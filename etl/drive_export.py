@@ -47,7 +47,6 @@ def reset_all(settings: Settings) -> dict[str, Any]:
     try:
         run_sql_file(biz, SQL_DIR / "business" / "00_reset_business.sql")
         run_sql_file(biz, SQL_DIR / "business" / "01_init_business.sql")
-        run_sql_file(biz, SQL_DIR / "business" / "02_init_logging.sql")
     finally:
         biz.close()
     return {"status": "reset_ok"}

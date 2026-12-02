@@ -93,29 +93,6 @@
       <type>PIPELINE</type><attributes/><xloc>900</xloc><yloc>160</yloc><parallel>N</parallel><attributes_hac/>
     </action>
     <action>
-      <sql>INSERT INTO public.etl_run_log (batch_id, triggered_by, status, finished_at, luneva_16_total, luneva_18_total, rejects_count)
-VALUES (
-    '${Internal.Workflow.ID}',
-    '${TRIGGERED_BY}',
-    'success',
-    now(),
-    (SELECT count(*) FROM public.luneva_16_orders),
-    (SELECT count(*) FROM public.luneva_18_orders),
-    (SELECT count(*) FROM public.etl_rejects WHERE batch_id = '${Internal.Workflow.ID}')
-)
-ON CONFLICT (batch_id) DO UPDATE
-   SET status = 'success',
-       finished_at = now(),
-       luneva_16_total = EXCLUDED.luneva_16_total,
-       luneva_18_total = EXCLUDED.luneva_18_total,
-       rejects_count = EXCLUDED.rejects_count;</sql>
-      <connection>business_db</connection><useVariableSubstitution>Y</useVariableSubstitution><sqlfromfile>N</sqlfromfile>
-      <sqlfilename/><sqlfilename_encoding>UTF-8</sqlfilename_encoding><sendOneStatement>Y</sendOneStatement>
-      <name>4. Log Run Success</name>
-      <description>Record successful run in Business DB etl_run_log.</description>
-      <type>SQL</type><attributes/><xloc>1120</xloc><yloc>160</yloc><parallel>N</parallel><attributes_hac/>
-    </action>
-    <action>
       <filename>${HOP_STEP_RUNNER}</filename><work_directory>${PROJECT_HOME}</work_directory>
       <arguments>
         <argument>cleanup</argument>
@@ -124,23 +101,27 @@ ON CONFLICT (batch_id) DO UPDATE
       </arguments>
       <arg_from_previous>N</arg_from_previous><set_logfile>N</set_logfile><add_date>N</add_date><add_time>N</add_time>
       <loglevel>Basic</loglevel><exec_per_row>N</exec_per_row><set_append_logfile>N</set_append_logfile><insertScript>N</insertScript>
-      <name>5. Cleanup Temp CSV</name>
+      <name>4. Cleanup Temp CSV</name>
       <description>Delete temporary incoming CSV directory for this batch.</description>
-      <type>SHELL</type><attributes/><xloc>1320</xloc><yloc>160</yloc><parallel>N</parallel><attributes_hac/>
+      <type>SHELL</type><attributes/><xloc>1120</xloc><yloc>160</yloc><parallel>N</parallel><attributes_hac/>
     </action>
     <action>
-      <name>Success</name><description/><type>SUCCESS</type><attributes/><xloc>1480</xloc><yloc>160</yloc><parallel>N</parallel><attributes_hac/>
+      <name>Success</name><description/><type>SUCCESS</type><attributes/><xloc>1320</xloc><yloc>160</yloc><parallel>N</parallel><attributes_hac/>
     </action>
     <action>
-      <sql>INSERT INTO public.etl_run_log (batch_id, triggered_by, status, finished_at, error_message)
-VALUES ('${Internal.Workflow.ID}', '${TRIGGERED_BY}', 'failed', now(), 'Hop workflow execution failed')
-ON CONFLICT (batch_id) DO UPDATE
-   SET status = 'failed', finished_at = now(), error_message = EXCLUDED.error_message;</sql>
-      <connection>business_db</connection><useVariableSubstitution>Y</useVariableSubstitution><sqlfromfile>N</sqlfromfile>
-      <sqlfilename/><sqlfilename_encoding>UTF-8</sqlfilename_encoding><sendOneStatement>Y</sendOneStatement>
+      <filename>${HOP_STEP_RUNNER}</filename><work_directory>${PROJECT_HOME}</work_directory>
+      <arguments>
+        <argument>log-error</argument>
+        <argument>--batch-id</argument>
+        <argument>${Internal.Workflow.ID}</argument>
+        <argument>--triggered-by</argument>
+        <argument>${TRIGGERED_BY}</argument>
+      </arguments>
+      <arg_from_previous>N</arg_from_previous><set_logfile>N</set_logfile><add_date>N</add_date><add_time>N</add_time>
+      <loglevel>Basic</loglevel><exec_per_row>N</exec_per_row><set_append_logfile>N</set_append_logfile><insertScript>N</insertScript>
       <name>Log Failure</name>
-      <description>Record failure in Business DB etl_run_log.</description>
-      <type>SQL</type><attributes/><xloc>820</xloc><yloc>360</yloc><parallel>N</parallel><attributes_hac/>
+      <description>Write failure to logs/etl_errors.log (error-only file logging).</description>
+      <type>SHELL</type><attributes/><xloc>820</xloc><yloc>360</yloc><parallel>N</parallel><attributes_hac/>
     </action>
     <action>
       <loglevel>Error</loglevel><name>Abort</name><description/><type>ABORT</type><attributes/><xloc>1060</xloc><yloc>360</yloc><parallel>N</parallel><attributes_hac/>
@@ -158,11 +139,9 @@ ON CONFLICT (batch_id) DO UPDATE
     <hop><from>1. Fetch Drive to CSV</from><to>Log Failure</to><evaluation>N</evaluation><unconditional>N</unconditional><enabled>Y</enabled></hop>
     <hop><from>2. Stage and Validate (Hop)</from><to>3. Load Business DB (Hop)</to><evaluation>Y</evaluation><unconditional>N</unconditional><enabled>Y</enabled></hop>
     <hop><from>2. Stage and Validate (Hop)</from><to>Log Failure</to><evaluation>N</evaluation><unconditional>N</unconditional><enabled>Y</enabled></hop>
-    <hop><from>3. Load Business DB (Hop)</from><to>4. Log Run Success</to><evaluation>Y</evaluation><unconditional>N</unconditional><enabled>Y</enabled></hop>
+    <hop><from>3. Load Business DB (Hop)</from><to>4. Cleanup Temp CSV</to><evaluation>Y</evaluation><unconditional>N</unconditional><enabled>Y</enabled></hop>
     <hop><from>3. Load Business DB (Hop)</from><to>Log Failure</to><evaluation>N</evaluation><unconditional>N</unconditional><enabled>Y</enabled></hop>
-    <hop><from>4. Log Run Success</from><to>5. Cleanup Temp CSV</to><evaluation>Y</evaluation><unconditional>N</unconditional><enabled>Y</enabled></hop>
-    <hop><from>4. Log Run Success</from><to>Log Failure</to><evaluation>N</evaluation><unconditional>N</unconditional><enabled>Y</enabled></hop>
-    <hop><from>5. Cleanup Temp CSV</from><to>Success</to><evaluation>Y</evaluation><unconditional>Y</unconditional><enabled>Y</enabled></hop>
+    <hop><from>4. Cleanup Temp CSV</from><to>Success</to><evaluation>Y</evaluation><unconditional>Y</unconditional><enabled>Y</enabled></hop>
     <hop><from>Log Failure</from><to>Abort</to><evaluation>Y</evaluation><unconditional>Y</unconditional><enabled>Y</enabled></hop>
   </hops>
   <notepads/>

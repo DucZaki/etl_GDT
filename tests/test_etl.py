@@ -122,13 +122,14 @@ def test_sync_config_writes_rdbms_and_schedule(tmp_path):
     assert action.findtext("minutes") == "45"
 
 
-def test_logger_routes_info_to_stdout_and_error_to_stderr(capsys):
+def test_logger_routes_info_to_stdout_and_error_to_stderr(capsys, tmp_path, monkeypatch):
     import logging
-    from etl.logger import get_logger
+    import etl.logger as logger_mod
 
+    monkeypatch.setattr(logger_mod, "LOGS_DIR", tmp_path)
     name = "etl.test_streams_hybrid"
     logging.getLogger(name).handlers.clear()
-    log = get_logger(name, "INFO")
+    log = logger_mod.get_logger(name, "INFO")
     log.info("normal info line")
     log.error("real error line")
 
@@ -136,4 +137,7 @@ def test_logger_routes_info_to_stdout_and_error_to_stderr(capsys):
     assert "normal info line" in captured.out
     assert "normal info line" not in captured.err
     assert "real error line" in captured.err
+    for h in list(logging.getLogger(name).handlers):
+        h.close()
     logging.getLogger(name).handlers.clear()
+    assert "real error line" in (tmp_path / "etl_errors.log").read_text(encoding="utf-8")

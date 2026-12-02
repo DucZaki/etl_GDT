@@ -68,3 +68,8 @@ CREATE TABLE IF NOT EXISTS public.stg_file_state (
 CREATE INDEX IF NOT EXISTS idx_stg_l16_code ON public.stg_luneva_16 (data_code);
 CREATE INDEX IF NOT EXISTS idx_stg_l18_code ON public.stg_luneva_18 (data_code);
 CREATE INDEX IF NOT EXISTS idx_stg_drift_batch ON public.stg_schema_drift (batch_id);
+
+ALTER TABLE public.stg_luneva_16 ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.stg_luneva_18 ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.stg_schema_drift ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.stg_file_state ENABLE ROW LEVEL SECURITY;

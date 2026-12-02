@@ -26,6 +26,11 @@ def main(argv: list[str] | None = None) -> int:
     p_clean = sub.add_parser("cleanup", help="Remove temporary CSV folder for a batch")
     p_clean.add_argument("--batch-id", required=True)
 
+    p_err = sub.add_parser("log-error", help="Write workflow failure line to logs/etl_errors.log")
+    p_err.add_argument("--batch-id", default="")
+    p_err.add_argument("--triggered-by", default="unknown")
+    p_err.add_argument("--message", default="Apache Hop workflow execution failed")
+
     args = parser.parse_args(argv)
     settings = load_settings()
     log = get_logger("etl.cli", settings.log_level)
@@ -41,6 +46,15 @@ def main(argv: list[str] | None = None) -> int:
             res = fetch_drive_to_csv(settings, args.batch_id)
         elif args.command == "cleanup":
             res = cleanup_batch(args.batch_id)
+        elif args.command == "log-error":
+            err_log = get_logger("etl.workflow", settings.log_level)
+            err_log.error(
+                "ETL_FAILED batch_id=%s triggered_by=%s message=%s",
+                args.batch_id,
+                args.triggered_by,
+                args.message,
+            )
+            res = {"logged": "error", "batch_id": args.batch_id}
         else:
             raise ValueError(f"Unknown command: {args.command}")
         print(json.dumps(res, ensure_ascii=False))

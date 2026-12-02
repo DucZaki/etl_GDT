@@ -98,11 +98,6 @@
       <to>Load stg_schema_drift</to>
       <enabled>Y</enabled>
     </hop>
-    <hop>
-      <from>Read Schema Drift CSV</from>
-      <to>Log etl_schema_drift</to>
-      <enabled>Y</enabled>
-    </hop>
   </order>
 
   <transform>
@@ -212,24 +207,46 @@
 
   <transform>
     <name>Reject Missing Code 16</name>
-    <type>TableOutput</type>
+    <type>TextFileOutput</type>
     <distribute>Y</distribute>
     <copies>1</copies>
     <partitioning><method>none</method><schema_name/></partitioning>
-    <connection>business_db</connection>
-    <schema>public</schema>
-    <table>etl_rejects</table>
-    <commit>500</commit>
-    <truncate>N</truncate>
-    <ignore_errors>N</ignore_errors>
-    <use_batch>Y</use_batch>
-    <specify_fields>Y</specify_fields>
+    <separator>,</separator>
+    <enclosure>"</enclosure>
+    <enclosure_forced>N</enclosure_forced>
+    <enclosure_fix_disabled>N</enclosure_fix_disabled>
+    <header>N</header>
+    <footer>N</footer>
+    <format>UNIX</format>
+    <compression>None</compression>
+    <encoding>UTF-8</encoding>
+    <endedLine/>
+    <fileNameInField>N</fileNameInField>
+    <fileNameField/>
+    <create_parent_folder>Y</create_parent_folder>
+    <file>
+      <name>${PROJECT_HOME}/logs/rejects_luneva_16</name>
+      <servlet_output>N</servlet_output>
+      <do_not_open_new_file_init>Y</do_not_open_new_file_init>
+      <extension>log</extension>
+      <append>Y</append>
+      <split>N</split>
+      <haspartno>N</haspartno>
+      <add_date>N</add_date>
+      <add_time>N</add_time>
+      <SpecifyFormat>N</SpecifyFormat>
+      <date_time_format/>
+      <add_to_result_filenames>N</add_to_result_filenames>
+      <pad>N</pad>
+      <fast_dump>N</fast_dump>
+      <splitevery/>
+    </file>
     <fields>
-      <field><column_name>batch_id</column_name><stream_name>batch_id</stream_name></field>
-      <field><column_name>source_file</column_name><stream_name>source_file</stream_name></field>
-      <field><column_name>source_sheet</column_name><stream_name>source_sheet</stream_name></field>
-      <field><column_name>source_row</column_name><stream_name>source_row</stream_name></field>
-      <field><column_name>data_code</column_name><stream_name>data_code</stream_name></field>
+      <field><name>batch_id</name><type>String</type><format/><currency/><decimal/><group/><nullif/><trim_type>none</trim_type><length>-1</length><precision>-1</precision></field>
+      <field><name>source_file</name><type>String</type><format/><currency/><decimal/><group/><nullif/><trim_type>none</trim_type><length>-1</length><precision>-1</precision></field>
+      <field><name>source_sheet</name><type>String</type><format/><currency/><decimal/><group/><nullif/><trim_type>none</trim_type><length>-1</length><precision>-1</precision></field>
+      <field><name>source_row</name><type>Integer</type><format/><currency/><decimal/><group/><nullif/><trim_type>none</trim_type><length>-1</length><precision>-1</precision></field>
+      <field><name>data_code</name><type>String</type><format/><currency/><decimal/><group/><nullif/><trim_type>none</trim_type><length>-1</length><precision>-1</precision></field>
     </fields>
     <attributes/>
     <GUI><xloc>580</xloc><yloc>220</yloc></GUI>
@@ -417,24 +434,46 @@
 
   <transform>
     <name>Reject Missing Code 18</name>
-    <type>TableOutput</type>
+    <type>TextFileOutput</type>
     <distribute>Y</distribute>
     <copies>1</copies>
     <partitioning><method>none</method><schema_name/></partitioning>
-    <connection>business_db</connection>
-    <schema>public</schema>
-    <table>etl_rejects</table>
-    <commit>500</commit>
-    <truncate>N</truncate>
-    <ignore_errors>N</ignore_errors>
-    <use_batch>Y</use_batch>
-    <specify_fields>Y</specify_fields>
+    <separator>,</separator>
+    <enclosure>"</enclosure>
+    <enclosure_forced>N</enclosure_forced>
+    <enclosure_fix_disabled>N</enclosure_fix_disabled>
+    <header>N</header>
+    <footer>N</footer>
+    <format>UNIX</format>
+    <compression>None</compression>
+    <encoding>UTF-8</encoding>
+    <endedLine/>
+    <fileNameInField>N</fileNameInField>
+    <fileNameField/>
+    <create_parent_folder>Y</create_parent_folder>
+    <file>
+      <name>${PROJECT_HOME}/logs/rejects_luneva_18</name>
+      <servlet_output>N</servlet_output>
+      <do_not_open_new_file_init>Y</do_not_open_new_file_init>
+      <extension>log</extension>
+      <append>Y</append>
+      <split>N</split>
+      <haspartno>N</haspartno>
+      <add_date>N</add_date>
+      <add_time>N</add_time>
+      <SpecifyFormat>N</SpecifyFormat>
+      <date_time_format/>
+      <add_to_result_filenames>N</add_to_result_filenames>
+      <pad>N</pad>
+      <fast_dump>N</fast_dump>
+      <splitevery/>
+    </file>
     <fields>
-      <field><column_name>batch_id</column_name><stream_name>batch_id</stream_name></field>
-      <field><column_name>source_file</column_name><stream_name>source_file</stream_name></field>
-      <field><column_name>source_sheet</column_name><stream_name>source_sheet</stream_name></field>
-      <field><column_name>source_row</column_name><stream_name>source_row</stream_name></field>
-      <field><column_name>data_code</column_name><stream_name>data_code</stream_name></field>
+      <field><name>batch_id</name><type>String</type><format/><currency/><decimal/><group/><nullif/><trim_type>none</trim_type><length>-1</length><precision>-1</precision></field>
+      <field><name>source_file</name><type>String</type><format/><currency/><decimal/><group/><nullif/><trim_type>none</trim_type><length>-1</length><precision>-1</precision></field>
+      <field><name>source_sheet</name><type>String</type><format/><currency/><decimal/><group/><nullif/><trim_type>none</trim_type><length>-1</length><precision>-1</precision></field>
+      <field><name>source_row</name><type>Integer</type><format/><currency/><decimal/><group/><nullif/><trim_type>none</trim_type><length>-1</length><precision>-1</precision></field>
+      <field><name>data_code</name><type>String</type><format/><currency/><decimal/><group/><nullif/><trim_type>none</trim_type><length>-1</length><precision>-1</precision></field>
     </fields>
     <attributes/>
     <GUI><xloc>580</xloc><yloc>460</yloc></GUI>
@@ -517,7 +556,7 @@
   <transform>
     <name>Read Schema Drift CSV</name>
     <type>CSVInput</type>
-    <distribute>N</distribute>
+    <distribute>Y</distribute>
     <copies>1</copies>
     <partitioning><method>none</method><schema_name/></partitioning>
     <filename>${PROJECT_HOME}/data/incoming/${ETL_BATCH_ID}/schema_drift.csv</filename>
@@ -573,34 +612,6 @@
     </fields>
     <attributes/>
     <GUI><xloc>360</xloc><yloc>560</yloc></GUI>
-  </transform>
-
-  <transform>
-    <name>Log etl_schema_drift</name>
-    <type>TableOutput</type>
-    <distribute>Y</distribute>
-    <copies>1</copies>
-    <partitioning><method>none</method><schema_name/></partitioning>
-    <connection>business_db</connection>
-    <schema>public</schema>
-    <table>etl_schema_drift</table>
-    <commit>500</commit>
-    <truncate>N</truncate>
-    <ignore_errors>N</ignore_errors>
-    <use_batch>Y</use_batch>
-    <specify_fields>Y</specify_fields>
-    <fields>
-      <field><column_name>batch_id</column_name><stream_name>batch_id</stream_name></field>
-      <field><column_name>dataset</column_name><stream_name>dataset</stream_name></field>
-      <field><column_name>source_file</column_name><stream_name>source_file</stream_name></field>
-      <field><column_name>source_sheet</column_name><stream_name>source_sheet</stream_name></field>
-      <field><column_name>drift_type</column_name><stream_name>drift_type</stream_name></field>
-      <field><column_name>source_column</column_name><stream_name>source_column</stream_name></field>
-      <field><column_name>target_column</column_name><stream_name>target_column</stream_name></field>
-      <field><column_name>message</column_name><stream_name>message</stream_name></field>
-    </fields>
-    <attributes/>
-    <GUI><xloc>360</xloc><yloc>650</yloc></GUI>
   </transform>
 
   <transform_error_handling/>

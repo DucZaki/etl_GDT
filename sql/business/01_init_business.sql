@@ -69,3 +69,6 @@ CREATE INDEX IF NOT EXISTS idx_luneva_18_phone ON public.luneva_18_orders (phone
 CREATE INDEX IF NOT EXISTS idx_luneva_18_product ON public.luneva_18_orders (product_name);
 CREATE INDEX IF NOT EXISTS idx_luneva_18_sheet ON public.luneva_18_orders (source_sheet);
 CREATE INDEX IF NOT EXISTS idx_luneva_18_class ON public.luneva_18_orders (classification);
+
+ALTER TABLE public.luneva_16_orders ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.luneva_18_orders ENABLE ROW LEVEL SECURITY;

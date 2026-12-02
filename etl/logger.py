@@ -30,11 +30,13 @@ def get_logger(name: str = "etl", level: str = "INFO") -> logging.Logger:
     logger.addHandler(err_h)
 
     fh = RotatingFileHandler(
-        LOGS_DIR / "etl.log",
+        LOGS_DIR / "etl_errors.log",
         maxBytes=5 * 1024 * 1024,
         backupCount=5,
         encoding="utf-8",
+        delay=True,
     )
+    fh.setLevel(logging.ERROR)
     fh.setFormatter(fmt)
     logger.addHandler(fh)
     return logger
