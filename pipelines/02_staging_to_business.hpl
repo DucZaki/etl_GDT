@@ -1,0 +1,145 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<pipeline>
+  <info>
+    <name>02_staging_to_business</name>
+    <name_sync_with_filename>Y</name_sync_with_filename>
+    <description>Read staged LUNEVA 16 &amp; 18 from Staging DB and upsert (Insert/Update) into Business DB.</description>
+    <pipeline_type>Normal</pipeline_type>
+    <parameters/>
+    <capture_transform_performance>N</capture_transform_performance>
+    <transform_performance_capturing_delay>1000</transform_performance_capturing_delay>
+    <transform_performance_capturing_size_limit>100</transform_performance_capturing_size_limit>
+    <created_user>-</created_user>
+    <created_date>2026/12/02 22:25:00.000</created_date>
+    <modified_user>-</modified_user>
+    <modified_date>2026/12/02 22:25:00.000</modified_date>
+  </info>
+  <order>
+    <hop>
+      <from>Read stg_luneva_16</from>
+      <to>Upsert luneva_16_orders</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>Read stg_luneva_18</from>
+      <to>Upsert luneva_18_orders</to>
+      <enabled>Y</enabled>
+    </hop>
+  </order>
+
+  <transform>
+    <name>Read stg_luneva_16</name>
+    <type>TableInput</type>
+    <distribute>Y</distribute>
+    <copies>1</copies>
+    <partitioning><method>none</method><schema_name/></partitioning>
+    <connection>staging_db</connection>
+    <sql>SELECT data_code, order_at, customer_name, phone_number, address,
+       order_details, notes, ads_staff_name, product_name, link,
+       capture_form, source_file, source_sheet
+  FROM public.stg_luneva_16
+ ORDER BY stg_id;</sql>
+    <limit>0</limit>
+    <lookup/>
+    <execute_each_row>N</execute_each_row>
+    <variables_active>N</variables_active>
+    <attributes/>
+    <GUI><xloc>140</xloc><yloc>120</yloc></GUI>
+  </transform>
+
+  <transform>
+    <name>Upsert luneva_16_orders</name>
+    <type>InsertUpdate</type>
+    <distribute>Y</distribute>
+    <copies>1</copies>
+    <partitioning><method>none</method><schema_name/></partitioning>
+    <connection>business_db</connection>
+    <commit>500</commit>
+    <update_bypassed>N</update_bypassed>
+    <lookup>
+      <schema>public</schema>
+      <table>luneva_16_orders</table>
+      <key>
+        <name>data_code</name>
+        <field>data_code</field>
+        <condition>=</condition>
+        <name2/>
+      </key>
+      <value><name>data_code</name><rename>data_code</rename><update>N</update></value>
+      <value><name>order_at</name><rename>order_at</rename><update>Y</update></value>
+      <value><name>customer_name</name><rename>customer_name</rename><update>Y</update></value>
+      <value><name>phone_number</name><rename>phone_number</rename><update>Y</update></value>
+      <value><name>address</name><rename>address</rename><update>Y</update></value>
+      <value><name>order_details</name><rename>order_details</rename><update>Y</update></value>
+      <value><name>notes</name><rename>notes</rename><update>Y</update></value>
+      <value><name>ads_staff_name</name><rename>ads_staff_name</rename><update>Y</update></value>
+      <value><name>product_name</name><rename>product_name</rename><update>Y</update></value>
+      <value><name>link</name><rename>link</rename><update>Y</update></value>
+      <value><name>capture_form</name><rename>capture_form</rename><update>Y</update></value>
+      <value><name>source_file</name><rename>source_file</rename><update>Y</update></value>
+      <value><name>source_sheet</name><rename>source_sheet</rename><update>Y</update></value>
+    </lookup>
+    <attributes/>
+    <GUI><xloc>420</xloc><yloc>120</yloc></GUI>
+  </transform>
+
+  <transform>
+    <name>Read stg_luneva_18</name>
+    <type>TableInput</type>
+    <distribute>Y</distribute>
+    <copies>1</copies>
+    <partitioning><method>none</method><schema_name/></partitioning>
+    <connection>staging_db</connection>
+    <sql>SELECT data_code, order_at, customer_name, phone_number, address,
+       classification, order_details, notes, ads_staff_name, product_name,
+       link, capture_form, source_file, source_sheet
+  FROM public.stg_luneva_18
+ ORDER BY stg_id;</sql>
+    <limit>0</limit>
+    <lookup/>
+    <execute_each_row>N</execute_each_row>
+    <variables_active>N</variables_active>
+    <attributes/>
+    <GUI><xloc>140</xloc><yloc>260</yloc></GUI>
+  </transform>
+
+  <transform>
+    <name>Upsert luneva_18_orders</name>
+    <type>InsertUpdate</type>
+    <distribute>Y</distribute>
+    <copies>1</copies>
+    <partitioning><method>none</method><schema_name/></partitioning>
+    <connection>business_db</connection>
+    <commit>500</commit>
+    <update_bypassed>N</update_bypassed>
+    <lookup>
+      <schema>public</schema>
+      <table>luneva_18_orders</table>
+      <key>
+        <name>data_code</name>
+        <field>data_code</field>
+        <condition>=</condition>
+        <name2/>
+      </key>
+      <value><name>data_code</name><rename>data_code</rename><update>N</update></value>
+      <value><name>order_at</name><rename>order_at</rename><update>Y</update></value>
+      <value><name>customer_name</name><rename>customer_name</rename><update>Y</update></value>
+      <value><name>phone_number</name><rename>phone_number</rename><update>Y</update></value>
+      <value><name>address</name><rename>address</rename><update>Y</update></value>
+      <value><name>classification</name><rename>classification</rename><update>Y</update></value>
+      <value><name>order_details</name><rename>order_details</rename><update>Y</update></value>
+      <value><name>notes</name><rename>notes</rename><update>Y</update></value>
+      <value><name>ads_staff_name</name><rename>ads_staff_name</rename><update>Y</update></value>
+      <value><name>product_name</name><rename>product_name</rename><update>Y</update></value>
+      <value><name>link</name><rename>link</rename><update>Y</update></value>
+      <value><name>capture_form</name><rename>capture_form</rename><update>Y</update></value>
+      <value><name>source_file</name><stream_name>source_file</stream_name><rename>source_file</rename><update>Y</update></value>
+      <value><name>source_sheet</name><rename>source_sheet</rename><update>Y</update></value>
+    </lookup>
+    <attributes/>
+    <GUI><xloc>420</xloc><yloc>260</yloc></GUI>
+  </transform>
+
+  <transform_error_handling/>
+  <attributes/>
+</pipeline>

@@ -228,9 +228,9 @@ def summary():
         "staging",
         """
         SELECT
-            (SELECT count(*) FROM public.stg_batches) AS total_batches,
-            (SELECT count(*) FROM public.stg_raw_orders) AS total_staged_rows,
-            (SELECT count(*) FROM public.stg_row_snapshot) AS snapshot_rows
+            (SELECT count(*) FROM public.stg_luneva_16) AS stg_luneva_16,
+            (SELECT count(*) FROM public.stg_luneva_18) AS stg_luneva_18,
+            (SELECT count(*) FROM public.stg_schema_drift) AS schema_drift_events
         """,
     )
     last_run = one_db(

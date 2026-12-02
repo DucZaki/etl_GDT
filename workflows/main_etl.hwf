@@ -2,429 +2,168 @@
 <workflow>
   <name>main_etl</name>
   <name_sync_with_filename>Y</name_sync_with_filename>
-  <description>LUNEVA 16 &amp; 18 ETL: Init Staging once -> Drive to Staging DB -> Validate &amp; Flag -> Write Logs -> Load Business DB.</description>
+  <description>Hybrid LUNEVA ETL: Init Staging once -&gt; Python Drive-to-CSV -&gt; Hop Stage &amp; Validate -&gt; Hop Insert/Update Business DB -&gt; Log.</description>
   <created_user>-</created_user>
   <modified_user>-</modified_user>
   <created_date>2026/11/27 23:45:00.000</created_date>
-  <modified_date>2026/11/28 00:49:35.202</modified_date>
-  <created_hop_version/>
-  <modified_hop_version>2.20.0</modified_hop_version>
+  <modified_date>2026/12/02 22:25:00.000</modified_date>
   <workflow_version/>
   <parameters>
     <parameter>
-      <name>HOP_STEP_RUNNER</name>
-      <description>Windows wrapper. On Linux/Docker pass scripts/hop_step.sh.</description>
-      <default_value>${PROJECT_HOME}/scripts/hop_step.cmd</default_value>
+      <name>TRIGGERED_BY</name>
+      <default_value>manual</default_value>
+      <description>Who triggered this run (manual, schedule, api, drive_watcher).</description>
     </parameter>
     <parameter>
-      <name>TRIGGERED_BY</name>
-      <description>Who triggered this run (manual, schedule, api, drive_watcher).</description>
-      <default_value>manual</default_value>
+      <name>HOP_STEP_RUNNER</name>
+      <default_value>${PROJECT_HOME}/scripts/hop_step.cmd</default_value>
+      <description>Windows wrapper. On Linux/Docker pass scripts/hop_step.sh.</description>
     </parameter>
   </parameters>
   <actions>
     <action>
-      <repeat>N</repeat>
-      <schedulerType>0</schedulerType>
-      <intervalSeconds>0</intervalSeconds>
-      <intervalMinutes>60</intervalMinutes>
-      <DayOfMonth>1</DayOfMonth>
-      <weekDay>1</weekDay>
-      <minutes>0</minutes>
-      <hour>2</hour>
-      <doNotWaitOnFirstExecution>N</doNotWaitOnFirstExecution>
-      <name>Start</name>
-      <description/>
-      <type>SPECIAL</type>
-      <attributes/>
-      <xloc>80</xloc>
-      <yloc>160</yloc>
-      <parallel>N</parallel>
-      <attributes_hac/>
+      <repeat>N</repeat><schedulerType>0</schedulerType><intervalSeconds>0</intervalSeconds><intervalMinutes>60</intervalMinutes>
+      <DayOfMonth>1</DayOfMonth><weekDay>1</weekDay><minutes>0</minutes><hour>2</hour><doNotWaitOnFirstExecution>N</doNotWaitOnFirstExecution>
+      <name>Start</name><description/><type>SPECIAL</type><attributes/><xloc>80</xloc><yloc>160</yloc><parallel>N</parallel><attributes_hac/>
     </action>
     <action>
       <filename>${PROJECT_HOME}/data/state/staging_initialized.flag</filename>
       <name>Check Staging Initialized</name>
       <description>Skip Staging DDL on subsequent runs once staging_initialized.flag exists.</description>
-      <type>FILE_EXISTS</type>
-      <attributes/>
-      <xloc>260</xloc>
-      <yloc>160</yloc>
-      <parallel>N</parallel>
-      <attributes_hac/>
+      <type>FILE_EXISTS</type><attributes/><xloc>260</xloc><yloc>160</yloc><parallel>N</parallel><attributes_hac/>
     </action>
     <action>
-      <sql/>
-      <connection>staging_db</connection>
-      <useVariableSubstitution>Y</useVariableSubstitution>
-      <sqlfromfile>Y</sqlfromfile>
-      <sqlfilename>${PROJECT_HOME}/sql/staging/01_init_staging.sql</sqlfilename>
-      <sqlfilename_encoding>UTF-8</sqlfilename_encoding>
-      <sendOneStatement>Y</sendOneStatement>
+      <sql/><connection>staging_db</connection><useVariableSubstitution>Y</useVariableSubstitution><sqlfromfile>Y</sqlfromfile>
+      <sqlfilename>${PROJECT_HOME}/sql/staging/01_init_staging.sql</sqlfilename><sqlfilename_encoding>UTF-8</sqlfilename_encoding><sendOneStatement>Y</sendOneStatement>
       <name>Init Staging Schema</name>
       <description>First run only: initialize separate Staging DB tables.</description>
-      <type>SQL</type>
-      <attributes/>
-      <xloc>224</xloc>
-      <yloc>368</yloc>
-      <parallel>N</parallel>
-      <attributes_hac/>
+      <type>SQL</type><attributes/><xloc>260</xloc><yloc>320</yloc><parallel>N</parallel><attributes_hac/>
     </action>
     <action>
-      <filename>${HOP_STEP_RUNNER}</filename>
-      <work_directory>${PROJECT_HOME}</work_directory>
-      <arguments>
-        <argument>
-          <value>mark-staging-init</value>
-          <hidden>N</hidden>
-        </argument>
-      </arguments>
-      <arg_from_previous>N</arg_from_previous>
-      <set_logfile>N</set_logfile>
-      <add_date>N</add_date>
-      <add_time>N</add_time>
-      <loglevel>Basic</loglevel>
-      <exec_per_row>N</exec_per_row>
-      <set_append_logfile>N</set_append_logfile>
-      <insertScript>N</insertScript>
+      <filename>${HOP_STEP_RUNNER}</filename><work_directory>${PROJECT_HOME}</work_directory>
+      <arguments><argument>mark-staging-init</argument></arguments>
+      <arg_from_previous>N</arg_from_previous><set_logfile>N</set_logfile><add_date>N</add_date><add_time>N</add_time>
+      <loglevel>Basic</loglevel><exec_per_row>N</exec_per_row><set_append_logfile>N</set_append_logfile><insertScript>N</insertScript>
       <name>Save Staging Init Flag</name>
       <description>Persist staging_initialized.flag so later runs skip Init Staging Schema.</description>
-      <type>SHELL</type>
-      <attributes/>
-      <xloc>480</xloc>
-      <yloc>512</yloc>
-      <parallel>N</parallel>
-      <attributes_hac/>
+      <type>SHELL</type><attributes/><xloc>460</xloc><yloc>320</yloc><parallel>N</parallel><attributes_hac/>
     </action>
     <action>
-      <filename>${HOP_STEP_RUNNER}</filename>
-      <work_directory>${PROJECT_HOME}</work_directory>
+      <filename>${HOP_STEP_RUNNER}</filename><work_directory>${PROJECT_HOME}</work_directory>
       <arguments>
-        <argument>
-          <value>extract-stage</value>
-          <hidden>N</hidden>
-        </argument>
-        <argument>
-          <value>--batch-id</value>
-          <hidden>N</hidden>
-        </argument>
-        <argument>
-          <value>${Internal.Workflow.ID}</value>
-          <hidden>N</hidden>
-        </argument>
-        <argument>
-          <value>--triggered-by</value>
-          <hidden>N</hidden>
-        </argument>
-        <argument>
-          <value>${TRIGGERED_BY}</value>
-          <hidden>N</hidden>
-        </argument>
+        <argument>fetch-drive</argument>
+        <argument>--batch-id</argument>
+        <argument>${Internal.Workflow.ID}</argument>
       </arguments>
-      <arg_from_previous>N</arg_from_previous>
-      <set_logfile>N</set_logfile>
-      <add_date>N</add_date>
-      <add_time>N</add_time>
-      <loglevel>Basic</loglevel>
-      <exec_per_row>N</exec_per_row>
-      <set_append_logfile>N</set_append_logfile>
-      <insertScript>N</insertScript>
-      <name>1. Extract Drive to Staging DB</name>
-      <description>Download LUNEVA 16 &amp; 18 (LadiPageMP/LadiPageGD), map headers, insert into Staging DB.</description>
-      <type>SHELL</type>
-      <attributes/>
-      <xloc>460</xloc>
-      <yloc>160</yloc>
-      <parallel>N</parallel>
-      <attributes_hac/>
+      <arg_from_previous>N</arg_from_previous><set_logfile>N</set_logfile><add_date>N</add_date><add_time>N</add_time>
+      <loglevel>Basic</loglevel><exec_per_row>N</exec_per_row><set_append_logfile>N</set_append_logfile><insertScript>N</insertScript>
+      <name>1. Fetch Drive to CSV</name>
+      <description>Download LUNEVA 16 &amp; 18 from Drive, map dynamic headers, export CSVs.</description>
+      <type>SHELL</type><attributes/><xloc>460</xloc><yloc>160</yloc><parallel>N</parallel><attributes_hac/>
     </action>
     <action>
-      <filename>${HOP_STEP_RUNNER}</filename>
-      <work_directory>${PROJECT_HOME}</work_directory>
+      <filename>${PROJECT_HOME}/pipelines/01_stage_and_validate.hpl</filename>
+      <params_from_previous>N</params_from_previous><exec_per_row>N</exec_per_row>
+      <clear_rows>N</clear_rows><clear_files>N</clear_files><create_parent_folder>N</create_parent_folder>
+      <set_logfile>N</set_logfile><set_append_logfile>N</set_append_logfile><add_date>N</add_date><add_time>N</add_time>
+      <loglevel>Basic</loglevel><wait_until_finished>Y</wait_until_finished>
+      <parameters>
+        <pass_all_parameters>N</pass_all_parameters>
+        <parameter>
+          <name>ETL_BATCH_ID</name>
+          <value>${Internal.Workflow.ID}</value>
+          <stream_name/>
+        </parameter>
+      </parameters>
+      <run_configuration>local</run_configuration>
+      <name>2. Stage and Validate (Hop)</name>
+      <description>Hop native pipeline: trim, clean phone, filter missing Data Code, deduplicate, load Staging DB.</description>
+      <type>PIPELINE</type><attributes/><xloc>680</xloc><yloc>160</yloc><parallel>N</parallel><attributes_hac/>
+    </action>
+    <action>
+      <filename>${PROJECT_HOME}/pipelines/02_staging_to_business.hpl</filename>
+      <params_from_previous>N</params_from_previous><exec_per_row>N</exec_per_row>
+      <clear_rows>N</clear_rows><clear_files>N</clear_files><create_parent_folder>N</create_parent_folder>
+      <set_logfile>N</set_logfile><set_append_logfile>N</set_append_logfile><add_date>N</add_date><add_time>N</add_time>
+      <loglevel>Basic</loglevel><wait_until_finished>Y</wait_until_finished>
+      <parameters><pass_all_parameters>N</pass_all_parameters></parameters>
+      <run_configuration>local</run_configuration>
+      <name>3. Load Business DB (Hop)</name>
+      <description>Hop native pipeline: Insert/Update Staging DB rows into Business DB tables.</description>
+      <type>PIPELINE</type><attributes/><xloc>900</xloc><yloc>160</yloc><parallel>N</parallel><attributes_hac/>
+    </action>
+    <action>
+      <sql>INSERT INTO public.etl_run_log (batch_id, triggered_by, status, finished_at, luneva_16_total, luneva_18_total, rejects_count)
+VALUES (
+    '${Internal.Workflow.ID}',
+    '${TRIGGERED_BY}',
+    'success',
+    now(),
+    (SELECT count(*) FROM public.luneva_16_orders),
+    (SELECT count(*) FROM public.luneva_18_orders),
+    (SELECT count(*) FROM public.etl_rejects WHERE batch_id = '${Internal.Workflow.ID}')
+)
+ON CONFLICT (batch_id) DO UPDATE
+   SET status = 'success',
+       finished_at = now(),
+       luneva_16_total = EXCLUDED.luneva_16_total,
+       luneva_18_total = EXCLUDED.luneva_18_total,
+       rejects_count = EXCLUDED.rejects_count;</sql>
+      <connection>business_db</connection><useVariableSubstitution>Y</useVariableSubstitution><sqlfromfile>N</sqlfromfile>
+      <sqlfilename/><sqlfilename_encoding>UTF-8</sqlfilename_encoding><sendOneStatement>Y</sendOneStatement>
+      <name>4. Log Run Success</name>
+      <description>Record successful run in Business DB etl_run_log.</description>
+      <type>SQL</type><attributes/><xloc>1120</xloc><yloc>160</yloc><parallel>N</parallel><attributes_hac/>
+    </action>
+    <action>
+      <filename>${HOP_STEP_RUNNER}</filename><work_directory>${PROJECT_HOME}</work_directory>
       <arguments>
-        <argument>
-          <value>validate</value>
-          <hidden>N</hidden>
-        </argument>
-        <argument>
-          <value>--batch-id</value>
-          <hidden>N</hidden>
-        </argument>
-        <argument>
-          <value>${Internal.Workflow.ID}</value>
-          <hidden>N</hidden>
-        </argument>
+        <argument>cleanup</argument>
+        <argument>--batch-id</argument>
+        <argument>${Internal.Workflow.ID}</argument>
       </arguments>
-      <arg_from_previous>N</arg_from_previous>
-      <set_logfile>N</set_logfile>
-      <add_date>N</add_date>
-      <add_time>N</add_time>
-      <loglevel>Basic</loglevel>
-      <exec_per_row>N</exec_per_row>
-      <set_append_logfile>N</set_append_logfile>
-      <insertScript>N</insertScript>
-      <name>2. Validate and Flag Delta</name>
-      <description>Normalize, validate, deduplicate and flag NEW / UPDATED / UNCHANGED / INVALID.</description>
-      <type>SHELL</type>
-      <attributes/>
-      <xloc>680</xloc>
-      <yloc>160</yloc>
-      <parallel>N</parallel>
-      <attributes_hac/>
+      <arg_from_previous>N</arg_from_previous><set_logfile>N</set_logfile><add_date>N</add_date><add_time>N</add_time>
+      <loglevel>Basic</loglevel><exec_per_row>N</exec_per_row><set_append_logfile>N</set_append_logfile><insertScript>N</insertScript>
+      <name>5. Cleanup Temp CSV</name>
+      <description>Delete temporary incoming CSV directory for this batch.</description>
+      <type>SHELL</type><attributes/><xloc>1320</xloc><yloc>160</yloc><parallel>N</parallel><attributes_hac/>
     </action>
     <action>
-      <filename>${HOP_STEP_RUNNER}</filename>
-      <work_directory>${PROJECT_HOME}</work_directory>
-      <arguments>
-        <argument>
-          <value>write-log</value>
-          <hidden>N</hidden>
-        </argument>
-        <argument>
-          <value>--batch-id</value>
-          <hidden>N</hidden>
-        </argument>
-        <argument>
-          <value>${Internal.Workflow.ID}</value>
-          <hidden>N</hidden>
-        </argument>
-        <argument>
-          <value>--triggered-by</value>
-          <hidden>N</hidden>
-        </argument>
-        <argument>
-          <value>${TRIGGERED_BY}</value>
-          <hidden>N</hidden>
-        </argument>
-      </arguments>
-      <arg_from_previous>N</arg_from_previous>
-      <set_logfile>N</set_logfile>
-      <add_date>N</add_date>
-      <add_time>N</add_time>
-      <loglevel>Basic</loglevel>
-      <exec_per_row>N</exec_per_row>
-      <set_append_logfile>N</set_append_logfile>
-      <insertScript>N</insertScript>
-      <name>3. Write ETL Logs</name>
-      <description>Write run summary, delta plan, rejects, and schema drift logs.</description>
-      <type>SHELL</type>
-      <attributes/>
-      <xloc>880</xloc>
-      <yloc>160</yloc>
-      <parallel>N</parallel>
-      <attributes_hac/>
+      <name>Success</name><description/><type>SUCCESS</type><attributes/><xloc>1480</xloc><yloc>160</yloc><parallel>N</parallel><attributes_hac/>
     </action>
     <action>
-      <filename>${HOP_STEP_RUNNER}</filename>
-      <work_directory>${PROJECT_HOME}</work_directory>
-      <arguments>
-        <argument>
-          <value>load-business</value>
-          <hidden>N</hidden>
-        </argument>
-        <argument>
-          <value>--batch-id</value>
-          <hidden>N</hidden>
-        </argument>
-        <argument>
-          <value>${Internal.Workflow.ID}</value>
-          <hidden>N</hidden>
-        </argument>
-      </arguments>
-      <arg_from_previous>N</arg_from_previous>
-      <set_logfile>N</set_logfile>
-      <add_date>N</add_date>
-      <add_time>N</add_time>
-      <loglevel>Basic</loglevel>
-      <exec_per_row>N</exec_per_row>
-      <set_append_logfile>N</set_append_logfile>
-      <insertScript>N</insertScript>
-      <name>4. Load Business DB</name>
-      <description>Insert NEW and update UPDATED rows into Business DB tables and refresh snapshot.</description>
-      <type>SHELL</type>
-      <attributes/>
-      <xloc>1080</xloc>
-      <yloc>160</yloc>
-      <parallel>N</parallel>
-      <attributes_hac/>
-    </action>
-    <action>
-      <name>Success</name>
-      <description/>
-      <type>SUCCESS</type>
-      <attributes/>
-      <xloc>1260</xloc>
-      <yloc>160</yloc>
-      <parallel>N</parallel>
-      <attributes_hac/>
-    </action>
-    <action>
-      <filename>${HOP_STEP_RUNNER}</filename>
-      <work_directory>${PROJECT_HOME}</work_directory>
-      <arguments>
-        <argument>
-          <value>log-failure</value>
-          <hidden>N</hidden>
-        </argument>
-        <argument>
-          <value>--batch-id</value>
-          <hidden>N</hidden>
-        </argument>
-        <argument>
-          <value>${Internal.Workflow.ID}</value>
-          <hidden>N</hidden>
-        </argument>
-        <argument>
-          <value>--triggered-by</value>
-          <hidden>N</hidden>
-        </argument>
-        <argument>
-          <value>${TRIGGERED_BY}</value>
-          <hidden>N</hidden>
-        </argument>
-      </arguments>
-      <arg_from_previous>N</arg_from_previous>
-      <set_logfile>N</set_logfile>
-      <add_date>N</add_date>
-      <add_time>N</add_time>
-      <loglevel>Basic</loglevel>
-      <exec_per_row>N</exec_per_row>
-      <set_append_logfile>N</set_append_logfile>
-      <insertScript>N</insertScript>
+      <sql>INSERT INTO public.etl_run_log (batch_id, triggered_by, status, finished_at, error_message)
+VALUES ('${Internal.Workflow.ID}', '${TRIGGERED_BY}', 'failed', now(), 'Hop workflow execution failed')
+ON CONFLICT (batch_id) DO UPDATE
+   SET status = 'failed', finished_at = now(), error_message = EXCLUDED.error_message;</sql>
+      <connection>business_db</connection><useVariableSubstitution>Y</useVariableSubstitution><sqlfromfile>N</sqlfromfile>
+      <sqlfilename/><sqlfilename_encoding>UTF-8</sqlfilename_encoding><sendOneStatement>Y</sendOneStatement>
       <name>Log Failure</name>
-      <description>Record failure in Staging and Business logs.</description>
-      <type>SHELL</type>
-      <attributes/>
-      <xloc>816</xloc>
-      <yloc>368</yloc>
-      <parallel>N</parallel>
-      <attributes_hac/>
+      <description>Record failure in Business DB etl_run_log.</description>
+      <type>SQL</type><attributes/><xloc>820</xloc><yloc>360</yloc><parallel>N</parallel><attributes_hac/>
     </action>
     <action>
-      <loglevel>Error</loglevel>
-      <name>Abort</name>
-      <description/>
-      <type>ABORT</type>
-      <attributes/>
-      <xloc>1248</xloc>
-      <yloc>384</yloc>
-      <parallel>N</parallel>
-      <attributes_hac/>
+      <loglevel>Error</loglevel><name>Abort</name><description/><type>ABORT</type><attributes/><xloc>1060</xloc><yloc>360</yloc><parallel>N</parallel><attributes_hac/>
     </action>
   </actions>
   <hops>
-    <hop>
-      <from>Start</from>
-      <to>Check Staging Initialized</to>
-      <evaluation>Y</evaluation>
-      <unconditional>Y</unconditional>
-      <enabled>Y</enabled>
-    </hop>
-    <hop>
-      <from>Check Staging Initialized</from>
-      <to>1. Extract Drive to Staging DB</to>
-      <evaluation>Y</evaluation>
-      <unconditional>N</unconditional>
-      <enabled>Y</enabled>
-    </hop>
-    <hop>
-      <from>Check Staging Initialized</from>
-      <to>Init Staging Schema</to>
-      <evaluation>N</evaluation>
-      <unconditional>N</unconditional>
-      <enabled>Y</enabled>
-    </hop>
-    <hop>
-      <from>Init Staging Schema</from>
-      <to>Save Staging Init Flag</to>
-      <evaluation>Y</evaluation>
-      <unconditional>N</unconditional>
-      <enabled>Y</enabled>
-    </hop>
-    <hop>
-      <from>Init Staging Schema</from>
-      <to>Log Failure</to>
-      <evaluation>N</evaluation>
-      <unconditional>N</unconditional>
-      <enabled>Y</enabled>
-    </hop>
-    <hop>
-      <from>Save Staging Init Flag</from>
-      <to>1. Extract Drive to Staging DB</to>
-      <evaluation>Y</evaluation>
-      <unconditional>N</unconditional>
-      <enabled>Y</enabled>
-    </hop>
-    <hop>
-      <from>Save Staging Init Flag</from>
-      <to>Log Failure</to>
-      <evaluation>N</evaluation>
-      <unconditional>N</unconditional>
-      <enabled>Y</enabled>
-    </hop>
-    <hop>
-      <from>1. Extract Drive to Staging DB</from>
-      <to>2. Validate and Flag Delta</to>
-      <evaluation>Y</evaluation>
-      <unconditional>N</unconditional>
-      <enabled>Y</enabled>
-    </hop>
-    <hop>
-      <from>1. Extract Drive to Staging DB</from>
-      <to>Log Failure</to>
-      <evaluation>N</evaluation>
-      <unconditional>N</unconditional>
-      <enabled>Y</enabled>
-    </hop>
-    <hop>
-      <from>2. Validate and Flag Delta</from>
-      <to>3. Write ETL Logs</to>
-      <evaluation>Y</evaluation>
-      <unconditional>N</unconditional>
-      <enabled>Y</enabled>
-    </hop>
-    <hop>
-      <from>2. Validate and Flag Delta</from>
-      <to>Log Failure</to>
-      <evaluation>N</evaluation>
-      <unconditional>N</unconditional>
-      <enabled>Y</enabled>
-    </hop>
-    <hop>
-      <from>3. Write ETL Logs</from>
-      <to>4. Load Business DB</to>
-      <evaluation>Y</evaluation>
-      <unconditional>N</unconditional>
-      <enabled>Y</enabled>
-    </hop>
-    <hop>
-      <from>3. Write ETL Logs</from>
-      <to>Log Failure</to>
-      <evaluation>N</evaluation>
-      <unconditional>N</unconditional>
-      <enabled>Y</enabled>
-    </hop>
-    <hop>
-      <from>4. Load Business DB</from>
-      <to>Success</to>
-      <evaluation>Y</evaluation>
-      <unconditional>N</unconditional>
-      <enabled>Y</enabled>
-    </hop>
-    <hop>
-      <from>4. Load Business DB</from>
-      <to>Log Failure</to>
-      <evaluation>N</evaluation>
-      <unconditional>N</unconditional>
-      <enabled>Y</enabled>
-    </hop>
-    <hop>
-      <from>Log Failure</from>
-      <to>Abort</to>
-      <evaluation>Y</evaluation>
-      <unconditional>Y</unconditional>
-      <enabled>Y</enabled>
-    </hop>
+    <hop><from>Start</from><to>Check Staging Initialized</to><evaluation>Y</evaluation><unconditional>Y</unconditional><enabled>Y</enabled></hop>
+    <hop><from>Check Staging Initialized</from><to>1. Fetch Drive to CSV</to><evaluation>Y</evaluation><unconditional>N</unconditional><enabled>Y</enabled></hop>
+    <hop><from>Check Staging Initialized</from><to>Init Staging Schema</to><evaluation>N</evaluation><unconditional>N</unconditional><enabled>Y</enabled></hop>
+    <hop><from>Init Staging Schema</from><to>Save Staging Init Flag</to><evaluation>Y</evaluation><unconditional>N</unconditional><enabled>Y</enabled></hop>
+    <hop><from>Init Staging Schema</from><to>Log Failure</to><evaluation>N</evaluation><unconditional>N</unconditional><enabled>Y</enabled></hop>
+    <hop><from>Save Staging Init Flag</from><to>1. Fetch Drive to CSV</to><evaluation>Y</evaluation><unconditional>N</unconditional><enabled>Y</enabled></hop>
+    <hop><from>Save Staging Init Flag</from><to>Log Failure</to><evaluation>N</evaluation><unconditional>N</unconditional><enabled>Y</enabled></hop>
+    <hop><from>1. Fetch Drive to CSV</from><to>2. Stage and Validate (Hop)</to><evaluation>Y</evaluation><unconditional>N</unconditional><enabled>Y</enabled></hop>
+    <hop><from>1. Fetch Drive to CSV</from><to>Log Failure</to><evaluation>N</evaluation><unconditional>N</unconditional><enabled>Y</enabled></hop>
+    <hop><from>2. Stage and Validate (Hop)</from><to>3. Load Business DB (Hop)</to><evaluation>Y</evaluation><unconditional>N</unconditional><enabled>Y</enabled></hop>
+    <hop><from>2. Stage and Validate (Hop)</from><to>Log Failure</to><evaluation>N</evaluation><unconditional>N</unconditional><enabled>Y</enabled></hop>
+    <hop><from>3. Load Business DB (Hop)</from><to>4. Log Run Success</to><evaluation>Y</evaluation><unconditional>N</unconditional><enabled>Y</enabled></hop>
+    <hop><from>3. Load Business DB (Hop)</from><to>Log Failure</to><evaluation>N</evaluation><unconditional>N</unconditional><enabled>Y</enabled></hop>
+    <hop><from>4. Log Run Success</from><to>5. Cleanup Temp CSV</to><evaluation>Y</evaluation><unconditional>N</unconditional><enabled>Y</enabled></hop>
+    <hop><from>4. Log Run Success</from><to>Log Failure</to><evaluation>N</evaluation><unconditional>N</unconditional><enabled>Y</enabled></hop>
+    <hop><from>5. Cleanup Temp CSV</from><to>Success</to><evaluation>Y</evaluation><unconditional>Y</unconditional><enabled>Y</enabled></hop>
+    <hop><from>Log Failure</from><to>Abort</to><evaluation>Y</evaluation><unconditional>Y</unconditional><enabled>Y</enabled></hop>
   </hops>
   <notepads/>
   <attributes/>
