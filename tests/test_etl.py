@@ -97,7 +97,6 @@ def test_sync_config_writes_rdbms_and_schedule(tmp_path):
         google_api_key="",
         staging_db=DbConfig("stg-host", 5432, "postgres", "u1", "p1@@"),
         business_db=DbConfig("biz-host", 5432, "postgres", "u2", "p2@@"),
-        batch_size=500,
         log_level="INFO",
         schedule_mode="daily",
         schedule_minutes=15,

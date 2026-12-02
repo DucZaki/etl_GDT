@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import hmac
-import os
 import platform
 import subprocess
 import sys
@@ -16,7 +15,7 @@ from flask import Flask, jsonify, request
 from flask.json.provider import DefaultJSONProvider
 from psycopg2 import pool
 from psycopg2.extras import RealDictCursor
-from werkzeug.exceptions import BadRequest, HTTPException
+from werkzeug.exceptions import HTTPException
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:

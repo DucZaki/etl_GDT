@@ -16,7 +16,6 @@ INCOMING_DIR = DATA_DIR / "incoming"
 STATE_DIR = DATA_DIR / "state"
 STAGING_INIT_FLAG = STATE_DIR / "staging_initialized.flag"
 LOGS_DIR = ROOT_DIR / "logs"
-BATCH_LOGS_DIR = LOGS_DIR / "batches"
 
 
 @dataclass(frozen=True)
@@ -47,7 +46,6 @@ class Settings:
     google_api_key: str
     staging_db: DbConfig
     business_db: DbConfig
-    batch_size: int
     log_level: str
     schedule_mode: str
     schedule_minutes: int
@@ -93,7 +91,6 @@ def load_settings(env_path: Path | None = None) -> Settings:
         google_api_key=os.getenv("GOOGLE_API_KEY", "").strip(),
         staging_db=_db_from_env("STAGING_DB"),
         business_db=_db_from_env("BUSINESS_DB"),
-        batch_size=int(os.getenv("ETL_BATCH_SIZE", "1000")),
         log_level=os.getenv("ETL_LOG_LEVEL", "INFO").strip().upper(),
         schedule_mode=schedule_mode,
         schedule_minutes=max(1, int(os.getenv("ETL_SCHEDULE_MINUTES", "15"))),
