@@ -133,7 +133,7 @@
       <value><name>product_name</name><rename>product_name</rename><update>Y</update></value>
       <value><name>link</name><rename>link</rename><update>Y</update></value>
       <value><name>capture_form</name><rename>capture_form</rename><update>Y</update></value>
-      <value><name>source_file</name><stream_name>source_file</stream_name><rename>source_file</rename><update>Y</update></value>
+      <value><name>source_file</name><rename>source_file</rename><update>Y</update></value>
       <value><name>source_sheet</name><rename>source_sheet</rename><update>Y</update></value>
     </lookup>
     <attributes/>

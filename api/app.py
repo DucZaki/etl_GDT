@@ -159,7 +159,6 @@ def index():
                 "GET /api/v1/luneva-18",
                 "GET /api/v1/luneva-18/<data_code>",
                 "GET /api/v1/etl/runs",
-                "GET /api/v1/etl/deltas",
                 "GET /api/v1/etl/rejects",
                 "GET /api/v1/etl/schema-drift",
             ],
@@ -305,26 +304,6 @@ def get_luneva_18(data_code: str):
 def list_runs():
     limit, offset = paging()
     rows = query_db("business", "SELECT * FROM public.etl_run_log ORDER BY run_id DESC LIMIT %s OFFSET %s", (limit, offset))
-    return jsonify({"data": rows})
-
-
-@app.get("/api/v1/etl/deltas")
-def list_deltas():
-    limit, offset = paging()
-    where, params = [], []
-    if bid := request.args.get("batch_id", "").strip():
-        try:
-            UUID(bid)
-        except ValueError:
-            raise BadRequest("batch_id must be a UUID") from None
-        where.append("batch_id = %s::uuid")
-        params.append(bid)
-    clause = (" WHERE " + " AND ".join(where)) if where else ""
-    rows = query_db(
-        "business",
-        f"SELECT * FROM public.etl_delta_log{clause} ORDER BY delta_id DESC LIMIT %s OFFSET %s",
-        (*params, limit, offset),
-    )
     return jsonify({"data": rows})
 
 
