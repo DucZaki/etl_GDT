@@ -129,7 +129,8 @@ def fetch_drive_to_csv(settings: Settings, batch_id: str) -> dict[str, Any]:
                         else:
                             flag = "UNCHANGED"
                         ds_counts[flag] += 1
-                        writer.writerow([batch_id, df.name, sname, rnum, *vals, rhash, flag])
+                        if flag != "UNCHANGED":
+                            writer.writerow([batch_id, df.name, sname, rnum, *vals, rhash, flag])
                 if sheets_ok == 0:
                     raise RuntimeError(f"Workbook {df.name} has no whitelisted sheets {cfg.sheet_whitelist}")
         finally:
