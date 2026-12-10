@@ -6,7 +6,7 @@
   <created_user>-</created_user>
   <modified_user>-</modified_user>
   <created_date>2026/11/27 23:45:00.000</created_date>
-  <modified_date>2026/12/02 23:16:00.000</modified_date>
+  <modified_date>2026/12/03 11:52:16.080</modified_date>
   <created_hop_version/>
   <modified_hop_version>2.20.0</modified_hop_version>
   <workflow_version/>
@@ -43,9 +43,9 @@
       <attributes_hac/>
     </action>
     <action>
-      <connection>staging_db</connection>
-      <schemaname>public</schemaname>
       <tablename>stg_luneva_16</tablename>
+      <schemaname>public</schemaname>
+      <connection>staging_db</connection>
       <name>Check Staging Initialized</name>
       <description>Check directly in Staging DB whether Staging tables already exist.</description>
       <type>TABLE_EXISTS</type>
@@ -67,8 +67,8 @@
       <description>First run only: initialize separate Staging DB tables.</description>
       <type>SQL</type>
       <attributes/>
-      <xloc>260</xloc>
-      <yloc>340</yloc>
+      <xloc>272</xloc>
+      <yloc>416</yloc>
       <parallel>N</parallel>
       <attributes_hac/>
     </action>
