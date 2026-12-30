@@ -9,16 +9,16 @@ Hệ thống ETL tự động đồng bộ dữ liệu đơn hàng **LUNEVA 16**
 ```text
 Google Drive (LUNEVA 16 & LUNEVA 18, sheet LadiPageMP / LadiPageGD)
   └─► Apache Hop Workflow (workflows/main_etl.hwf)
-        ├─► 1. Fetch Drive -> CSV (etl.cli fetch-drive: tải Excel, mapping cột động, đối chiếu data_code gắn cờ NEW / UNCHANGED)
+        ├─► 1. Fetch Drive -> CSV (etl.cli fetch-drive: tải Excel, mapping cột động, đối chiếu data_code + row_hash gắn cờ NEW / UPDATED / UNCHANGED)
         │     └─► lưu CSV lại tại data/incoming/<batch_id>/luneva_orders.csv và schema_drift.csv (không xoá sau khi chạy)
-        ├─► 2. Stage & Validate (pipelines/01_stage_and_validate.hpl: chỉ giữ NEW -> nạp dữ liệu thô vào stg_luneva_orders; thiếu Data Code ghi logs/rejects_luneva_orders.log)
-        ├─► 3. Staging -> Business (pipelines/02_staging_to_business.hpl: đọc NEW từ stg_luneva_orders -> chuẩn hóa -> kiểm tra -> khử trùng -> Insert vào luneva_orders)
+        ├─► 2. Stage & Validate (pipelines/01_stage_and_validate.hpl: chỉ giữ NEW/UPDATED -> nạp dữ liệu thô vào stg_luneva_orders; thiếu Data Code ghi logs/rejects_luneva_16.log)
+        ├─► 3. Staging -> Business (pipelines/02_staging_to_business.hpl: đọc NEW/UPDATED từ stg_luneva_orders -> chuẩn hóa -> kiểm tra -> khử trùng -> Insert/Update vào luneva_orders)
         └─► Mark Staging Synced (cập nhật sync_flag = 'UNCHANGED' trên Staging DB; lỗi ở bất kỳ bước nào ghi logs/etl_errors.log)
 ```
 
 ### Điểm nổi bật
 - **Mapping cột động (`config/mapping.yml`)**: tự nhận diện khi file Drive đảo cột, đổi tên cột (`aliases` + fuzzy matching), hoặc thêm cột thừa; giữ chặt quy tắc chỉ đọc đúng cột `"Capture Form"`.
-- **Chỉ xử lý & nạp dữ liệu mới (`NEW`)**: đối chiếu `data_code` với `stg_luneva_orders`; dòng đã tồn tại (`UNCHANGED`) bị bỏ qua ngay đầu pipeline Hop.
+- **Delta theo `data_code` + `row_hash`**: dòng mới (`NEW`) được thêm, dòng đổi nội dung (`UPDATED`) được cập nhật lên Business DB, dòng không đổi (`UNCHANGED`) bị bỏ qua ngay đầu pipeline Hop.
 - **Bảo mật & sạch sẽ**: Business DB chỉ chứa 1 bảng đích gộp (`luneva_orders`); Staging DB chứa bảng gộp thô (`stg_luneva_orders`), `stg_schema_drift`, `stg_file_state`; toàn bộ bảng trên Staging DB & Business DB đều bật Row Level Security (RLS); log lỗi chỉ ghi ra file `logs/etl_errors.log` và `logs/rejects_*.log` khi phát sinh lỗi.
 
 ---

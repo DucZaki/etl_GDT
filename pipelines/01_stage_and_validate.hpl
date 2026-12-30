@@ -270,12 +270,12 @@
         <negated>N</negated>
         <operator>-</operator>
         <leftvalue>sync_flag</leftvalue>
-        <function>=</function>
+        <function>&lt;&gt;</function>
         <rightvalue />
         <value>
           <name>constant</name>
           <type>String</type>
-          <text>NEW</text>
+          <text>UNCHANGED</text>
           <length>-1</length>
           <precision>-1</precision>
           <isnull>N</isnull>
@@ -343,7 +343,7 @@
     <fileNameField />
     <ignore_fields>N</ignore_fields>
     <file>
-      <name>${PROJECT_HOME}/logs/rejects_luneva_orders</name>
+      <name>${PROJECT_HOME}/logs/rejects_luneva_16</name>
       <do_not_open_new_file_init>Y</do_not_open_new_file_init>
       <extension>log</extension>
       <append>Y</append>
@@ -547,7 +547,7 @@
       <table>stg_luneva_orders</table>
     </lookup>
     <commit>500</commit>
-    <update_bypassed>Y</update_bypassed>
+    <update_bypassed>N</update_bypassed>
     <connection>staging_db</connection>
     <distribute>Y</distribute>
     <copies>1</copies>

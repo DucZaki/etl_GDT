@@ -66,7 +66,7 @@
        classification, order_details, notes, ads_staff_name, product_name,
        link, capture_form
   FROM public.stg_luneva_orders
- WHERE sync_flag = 'NEW'
+ WHERE sync_flag IN ('NEW', 'UPDATED')
  ORDER BY stg_id;</sql>
     <limit>0</limit>
     <lookup />
@@ -312,7 +312,7 @@
     <fileNameField />
     <ignore_fields>N</ignore_fields>
     <file>
-      <name>${PROJECT_HOME}/logs/rejects_luneva_orders</name>
+      <name>${PROJECT_HOME}/logs/rejects_luneva_16</name>
       <do_not_open_new_file_init>Y</do_not_open_new_file_init>
       <extension>log</extension>
       <append>Y</append>
@@ -482,7 +482,7 @@
     </partitioning>
     <connection>business_db</connection>
     <commit>500</commit>
-    <update_bypassed>Y</update_bypassed>
+    <update_bypassed>N</update_bypassed>
     <lookup>
       <schema>public</schema>
       <table>luneva_orders</table>

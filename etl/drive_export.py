@@ -47,16 +47,10 @@ def _row_hash(values: list[str]) -> str:
     return hashlib.sha256("\x1f".join(values).encode("utf-8")).hexdigest()
 
 
-def _load_last_source_rows(stg_conn, table_name: str) -> dict[tuple[str, str], int]:
+def _load_existing_hashes(stg_conn, table_name: str) -> dict[str, str]:
     with stg_conn.cursor() as cur:
-        cur.execute(
-            f"""
-            SELECT dataset, source_sheet, COALESCE(MAX(source_row), 1)
-              FROM public.{table_name}
-             GROUP BY dataset, source_sheet;
-            """
-        )
-        return {(ds, sheet): int(max_row) for ds, sheet, max_row in cur.fetchall()}
+        cur.execute(f"SELECT data_code, row_hash FROM public.{table_name} WHERE data_code IS NOT NULL;")
+        return {code: (rhash or "") for code, rhash in cur.fetchall() if code}
 
 
 def reset_all(settings: Settings) -> dict[str, Any]:
@@ -82,7 +76,7 @@ def reset_all(settings: Settings) -> dict[str, Any]:
 
 
 def fetch_drive_to_csv(settings: Settings, batch_id: str) -> dict[str, Any]:
-    """Download LUNEVA 16 & 18, map dynamic headers, flag NEW/UNCHANGED vs unified Staging DB."""
+    """Download LUNEVA 16 & 18, map dynamic headers, flag NEW/UPDATED/UNCHANGED vs unified Staging DB."""
     log = get_logger("etl.drive_export", settings.log_level)
     cfg = load_mapping()
     files = list_folder_files(settings.drive_folder_id or cfg.drive_folder_id, settings.google_api_key)
@@ -97,7 +91,7 @@ def fetch_drive_to_csv(settings: Settings, batch_id: str) -> dict[str, Any]:
 
     stg = connect_db(settings.staging_db)
     try:
-        last_rows = _load_last_source_rows(stg, "stg_luneva_orders")
+        existing = _load_existing_hashes(stg, "stg_luneva_orders")
     finally:
         stg.close()
 
@@ -124,7 +118,7 @@ def fetch_drive_to_csv(settings: Settings, batch_id: str) -> dict[str, Any]:
         for df, spec in matched:
             xlsx_path, file_hash, size_bytes = download_to_path(df, out_dir)
             file_states.append((df.file_id, df.name, spec.name, file_hash, size_bytes))
-            ds_counts = {"NEW": 0, "UNCHANGED": 0}
+            ds_counts = {"NEW": 0, "UPDATED": 0, "UNCHANGED": 0}
 
             wb = load_workbook(xlsx_path, read_only=True, data_only=True)
             try:
@@ -143,18 +137,22 @@ def fetch_drive_to_csv(settings: Settings, batch_id: str) -> dict[str, Any]:
                             batch_id, spec.name, df.name, sname,
                             ev.drift_type, ev.source_column or "", ev.target_column or "", ev.message,
                         ])
-                    last_row = last_rows.get((spec.name, sname), 1)
                     for rnum, row in enumerate(rows, start=2):
                         if not any(v is not None and str(v).strip() != "" for v in row):
-                            continue
-                        if rnum <= last_row:
-                            ds_counts["UNCHANGED"] += 1
                             continue
                         mapped = res.extract_mapped_row(row)
                         vals = [_csv_val(mapped.get(c), c) for c in UNIFIED_TARGET_COLS]
                         rhash = _row_hash(vals)
-                        ds_counts["NEW"] += 1
-                        writer.writerow([batch_id, spec.name, df.name, sname, rnum, *vals, rhash, "NEW"])
+                        code = vals[0]
+                        if not code or code not in existing:
+                            flag = "NEW"
+                        elif existing[code] != rhash:
+                            flag = "UPDATED"
+                        else:
+                            flag = "UNCHANGED"
+                        ds_counts[flag] += 1
+                        if flag != "UNCHANGED":
+                            writer.writerow([batch_id, spec.name, df.name, sname, rnum, *vals, rhash, flag])
                 if sheets_ok == 0:
                     raise RuntimeError(f"Workbook {df.name} has no whitelisted sheets {cfg.sheet_whitelist}")
             finally:
@@ -162,10 +160,11 @@ def fetch_drive_to_csv(settings: Settings, batch_id: str) -> dict[str, Any]:
             xlsx_path.unlink(missing_ok=True)
             counts[spec.name] = ds_counts
             log.info(
-                "Exported %s -> %s (NEW=%d, UNCHANGED=%d)",
+                "Exported %s -> %s (NEW=%d, UPDATED=%d, UNCHANGED=%d)",
                 df.name,
                 csv_path.name,
                 ds_counts["NEW"],
+                ds_counts["UPDATED"],
                 ds_counts["UNCHANGED"],
             )
 
