@@ -216,24 +216,33 @@ def summary():
         "business",
         """
         SELECT
-            (SELECT count(*) FROM public.luneva_16_orders) AS luneva_16_orders,
-            (SELECT count(*) FROM public.luneva_18_orders) AS luneva_18_orders
+            count(*) AS luneva_orders,
+            count(*) FILTER (WHERE dataset = 'luneva_16') AS luneva_16_orders,
+            count(*) FILTER (WHERE dataset = 'luneva_18') AS luneva_18_orders
+          FROM public.luneva_orders
         """,
     )
     stg_counts = one_db(
         "staging",
         """
         SELECT
-            (SELECT count(*) FROM public.stg_luneva_16) AS stg_luneva_16,
-            (SELECT count(*) FROM public.stg_luneva_18) AS stg_luneva_18,
+            (SELECT count(*) FROM public.stg_luneva_orders) AS stg_luneva_orders,
+            (SELECT count(*) FROM public.stg_luneva_orders WHERE dataset = 'luneva_16') AS stg_luneva_16,
+            (SELECT count(*) FROM public.stg_luneva_orders WHERE dataset = 'luneva_18') AS stg_luneva_18,
             (SELECT count(*) FROM public.stg_schema_drift) AS schema_drift_events
         """,
     )
     return jsonify({"business": biz_counts, "staging": stg_counts})
 
 
-def _list_orders(table: str, has_classification: bool):
+def _list_orders(dataset: str | None = None):
     where, params = [], []
+    if dataset:
+        where.append("dataset = %s")
+        params.append(dataset)
+    elif ds := request.args.get("dataset", "").strip():
+        where.append("dataset = %s")
+        params.append(ds)
     q = request.args.get("q", "").strip()
     if q:
         where.append("(data_code ILIKE %s OR customer_name ILIKE %s OR phone_number ILIKE %s)")
@@ -247,7 +256,7 @@ def _list_orders(table: str, has_classification: bool):
     if staff := request.args.get("ads_staff_name", "").strip():
         where.append("ads_staff_name ILIKE %s")
         params.append(f"%{staff}%")
-    if has_classification and (cls := request.args.get("classification", "").strip()):
+    if cls := request.args.get("classification", "").strip():
         where.append("classification ILIKE %s")
         params.append(f"%{cls}%")
 
@@ -255,10 +264,10 @@ def _list_orders(table: str, has_classification: bool):
     limit, offset = paging()
     rows = query_db(
         "business",
-        f"SELECT * FROM public.{table}{clause} ORDER BY id DESC LIMIT %s OFFSET %s",
+        f"SELECT * FROM public.luneva_orders{clause} ORDER BY id DESC LIMIT %s OFFSET %s",
         (*params, limit, offset),
     )
-    total = one_db("business", f"SELECT count(*) AS count FROM public.{table}{clause}", tuple(params))
+    total = one_db("business", f"SELECT count(*) AS count FROM public.luneva_orders{clause}", tuple(params))
     return jsonify(
         {
             "data": rows,
@@ -267,30 +276,48 @@ def _list_orders(table: str, has_classification: bool):
     )
 
 
+def _get_order(data_code: str, dataset: str | None = None):
+    if dataset:
+        row = one_db(
+            "business",
+            "SELECT * FROM public.luneva_orders WHERE data_code = %s AND dataset = %s",
+            (data_code, dataset),
+        )
+    else:
+        row = one_db("business", "SELECT * FROM public.luneva_orders WHERE data_code = %s", (data_code,))
+    if not row:
+        return jsonify({"error": "not_found", "data_code": data_code}), 404
+    return jsonify(row)
+
+
+@app.get("/api/v1/orders")
+def list_orders():
+    return _list_orders(None)
+
+
+@app.get("/api/v1/orders/<data_code>")
+def get_order(data_code: str):
+    return _get_order(data_code, None)
+
+
 @app.get("/api/v1/luneva-16")
 def list_luneva_16():
-    return _list_orders("luneva_16_orders", False)
+    return _list_orders("luneva_16")
 
 
 @app.get("/api/v1/luneva-16/<data_code>")
 def get_luneva_16(data_code: str):
-    row = one_db("business", "SELECT * FROM public.luneva_16_orders WHERE data_code = %s", (data_code,))
-    if not row:
-        return jsonify({"error": "not_found", "data_code": data_code}), 404
-    return jsonify(row)
+    return _get_order(data_code, "luneva_16")
 
 
 @app.get("/api/v1/luneva-18")
 def list_luneva_18():
-    return _list_orders("luneva_18_orders", True)
+    return _list_orders("luneva_18")
 
 
 @app.get("/api/v1/luneva-18/<data_code>")
 def get_luneva_18(data_code: str):
-    row = one_db("business", "SELECT * FROM public.luneva_18_orders WHERE data_code = %s", (data_code,))
-    if not row:
-        return jsonify({"error": "not_found", "data_code": data_code}), 404
-    return jsonify(row)
+    return _get_order(data_code, "luneva_18")
 
 
 @app.get("/api/v1/etl/errors")

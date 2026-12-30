@@ -1,11 +1,11 @@
-<?xml version="1.0" encoding="UTF-8"?>
+<?xml version='1.0' encoding='UTF-8'?>
 <pipeline>
   <info>
     <name>02_staging_to_business</name>
     <name_sync_with_filename>Y</name_sync_with_filename>
-    <description>Read staged LUNEVA 16 &amp; 18 from Staging DB and upsert (Insert/Update) into Business DB.</description>
+    <description>Read raw NEW rows from unified Staging DB stg_luneva_orders, trim, clean phone numbers, validate data_code, deduplicate, and insert into unified Business DB luneva_orders.</description>
     <pipeline_type>Normal</pipeline_type>
-    <parameters/>
+    <parameters />
     <capture_transform_performance>N</capture_transform_performance>
     <transform_performance_capturing_delay>1000</transform_performance_capturing_delay>
     <transform_performance_capturing_size_limit>100</transform_performance_capturing_size_limit>
@@ -16,132 +16,564 @@
   </info>
   <order>
     <hop>
-      <from>Read stg_luneva_16</from>
-      <to>Upsert luneva_16_orders</to>
+      <from>Read stg_luneva_orders</from>
+      <to>Trim Strings</to>
       <enabled>Y</enabled>
     </hop>
     <hop>
-      <from>Read stg_luneva_18</from>
-      <to>Upsert luneva_18_orders</to>
+      <from>Trim Strings</from>
+      <to>Clean Phone</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>Clean Phone</from>
+      <to>Validate Data Code</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>Validate Data Code</from>
+      <to>Sort by Data Code</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>Validate Data Code</from>
+      <to>Reject Missing Code</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>Sort by Data Code</from>
+      <to>Deduplicate</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>Deduplicate</from>
+      <to>Insert luneva_orders</to>
       <enabled>Y</enabled>
     </hop>
   </order>
-
   <transform>
-    <name>Read stg_luneva_16</name>
+    <name>Read stg_luneva_orders</name>
     <type>TableInput</type>
     <distribute>Y</distribute>
     <copies>1</copies>
-    <partitioning><method>none</method><schema_name/></partitioning>
+    <partitioning>
+      <method>none</method>
+      <schema_name />
+    </partitioning>
     <connection>staging_db</connection>
-    <sql>SELECT data_code, order_at, customer_name, phone_number, address,
-       order_details, notes, ads_staff_name, product_name, link,
-       capture_form, source_file, source_sheet
-  FROM public.stg_luneva_16
- WHERE sync_flag IN ('NEW', 'UPDATED')
- ORDER BY stg_id;</sql>
-    <limit>0</limit>
-    <lookup/>
-    <execute_each_row>N</execute_each_row>
-    <variables_active>N</variables_active>
-    <attributes/>
-    <GUI><xloc>140</xloc><yloc>120</yloc></GUI>
-  </transform>
-
-  <transform>
-    <name>Upsert luneva_16_orders</name>
-    <type>InsertUpdate</type>
-    <distribute>Y</distribute>
-    <copies>1</copies>
-    <partitioning><method>none</method><schema_name/></partitioning>
-    <connection>business_db</connection>
-    <commit>500</commit>
-    <update_bypassed>N</update_bypassed>
-    <lookup>
-      <schema>public</schema>
-      <table>luneva_16_orders</table>
-      <key>
-        <name>data_code</name>
-        <field>data_code</field>
-        <condition>=</condition>
-        <name2/>
-      </key>
-      <value><name>data_code</name><rename>data_code</rename><update>N</update></value>
-      <value><name>order_at</name><rename>order_at</rename><update>Y</update></value>
-      <value><name>customer_name</name><rename>customer_name</rename><update>Y</update></value>
-      <value><name>phone_number</name><rename>phone_number</rename><update>Y</update></value>
-      <value><name>address</name><rename>address</rename><update>Y</update></value>
-      <value><name>order_details</name><rename>order_details</rename><update>Y</update></value>
-      <value><name>notes</name><rename>notes</rename><update>Y</update></value>
-      <value><name>ads_staff_name</name><rename>ads_staff_name</rename><update>Y</update></value>
-      <value><name>product_name</name><rename>product_name</rename><update>Y</update></value>
-      <value><name>link</name><rename>link</rename><update>Y</update></value>
-      <value><name>capture_form</name><rename>capture_form</rename><update>Y</update></value>
-      <value><name>source_file</name><rename>source_file</rename><update>Y</update></value>
-      <value><name>source_sheet</name><rename>source_sheet</rename><update>Y</update></value>
-    </lookup>
-    <attributes/>
-    <GUI><xloc>420</xloc><yloc>120</yloc></GUI>
-  </transform>
-
-  <transform>
-    <name>Read stg_luneva_18</name>
-    <type>TableInput</type>
-    <distribute>Y</distribute>
-    <copies>1</copies>
-    <partitioning><method>none</method><schema_name/></partitioning>
-    <connection>staging_db</connection>
-    <sql>SELECT data_code, order_at, customer_name, phone_number, address,
+    <sql>SELECT batch_id, dataset, source_file, source_sheet, source_row,
+       data_code, order_at, customer_name, phone_number, address,
        classification, order_details, notes, ads_staff_name, product_name,
-       link, capture_form, source_file, source_sheet
-  FROM public.stg_luneva_18
- WHERE sync_flag IN ('NEW', 'UPDATED')
+       link, capture_form
+  FROM public.stg_luneva_orders
+ WHERE sync_flag = 'NEW'
  ORDER BY stg_id;</sql>
     <limit>0</limit>
-    <lookup/>
+    <lookup />
     <execute_each_row>N</execute_each_row>
     <variables_active>N</variables_active>
-    <attributes/>
-    <GUI><xloc>140</xloc><yloc>260</yloc></GUI>
+    <attributes />
+    <GUI>
+      <xloc>80</xloc>
+      <yloc>120</yloc>
+    </GUI>
   </transform>
-
   <transform>
-    <name>Upsert luneva_18_orders</name>
+    <type>StringOperations</type>
+    <name>Trim Strings</name>
+    <fields>
+      <field>
+        <in_stream_name>dataset</in_stream_name>
+        <out_stream_name />
+        <trim_type>both</trim_type>
+        <lower_upper>none</lower_upper>
+        <init_cap>no</init_cap>
+        <mask_xml>none</mask_xml>
+        <digits>none</digits>
+        <remove_special_characters>none</remove_special_characters>
+        <padding_type>none</padding_type>
+        <pad_len />
+        <pad_char />
+      </field>
+      <field>
+        <in_stream_name>data_code</in_stream_name>
+        <out_stream_name />
+        <trim_type>both</trim_type>
+        <lower_upper>none</lower_upper>
+        <init_cap>no</init_cap>
+        <mask_xml>none</mask_xml>
+        <digits>none</digits>
+        <remove_special_characters>none</remove_special_characters>
+        <padding_type>none</padding_type>
+        <pad_len />
+        <pad_char />
+      </field>
+      <field>
+        <in_stream_name>customer_name</in_stream_name>
+        <out_stream_name />
+        <trim_type>both</trim_type>
+        <lower_upper>none</lower_upper>
+        <init_cap>no</init_cap>
+        <mask_xml>none</mask_xml>
+        <digits>none</digits>
+        <remove_special_characters>none</remove_special_characters>
+        <padding_type>none</padding_type>
+        <pad_len />
+        <pad_char />
+      </field>
+      <field>
+        <in_stream_name>address</in_stream_name>
+        <out_stream_name />
+        <trim_type>both</trim_type>
+        <lower_upper>none</lower_upper>
+        <init_cap>no</init_cap>
+        <mask_xml>none</mask_xml>
+        <digits>none</digits>
+        <remove_special_characters>none</remove_special_characters>
+        <padding_type>none</padding_type>
+        <pad_len />
+        <pad_char />
+      </field>
+      <field>
+        <in_stream_name>classification</in_stream_name>
+        <out_stream_name />
+        <trim_type>both</trim_type>
+        <lower_upper>none</lower_upper>
+        <init_cap>no</init_cap>
+        <mask_xml>none</mask_xml>
+        <digits>none</digits>
+        <remove_special_characters>none</remove_special_characters>
+        <padding_type>none</padding_type>
+        <pad_len />
+        <pad_char />
+      </field>
+      <field>
+        <in_stream_name>order_details</in_stream_name>
+        <out_stream_name />
+        <trim_type>both</trim_type>
+        <lower_upper>none</lower_upper>
+        <init_cap>no</init_cap>
+        <mask_xml>none</mask_xml>
+        <digits>none</digits>
+        <remove_special_characters>none</remove_special_characters>
+        <padding_type>none</padding_type>
+        <pad_len />
+        <pad_char />
+      </field>
+      <field>
+        <in_stream_name>notes</in_stream_name>
+        <out_stream_name />
+        <trim_type>both</trim_type>
+        <lower_upper>none</lower_upper>
+        <init_cap>no</init_cap>
+        <mask_xml>none</mask_xml>
+        <digits>none</digits>
+        <remove_special_characters>none</remove_special_characters>
+        <padding_type>none</padding_type>
+        <pad_len />
+        <pad_char />
+      </field>
+      <field>
+        <in_stream_name>ads_staff_name</in_stream_name>
+        <out_stream_name />
+        <trim_type>both</trim_type>
+        <lower_upper>none</lower_upper>
+        <init_cap>no</init_cap>
+        <mask_xml>none</mask_xml>
+        <digits>none</digits>
+        <remove_special_characters>none</remove_special_characters>
+        <padding_type>none</padding_type>
+        <pad_len />
+        <pad_char />
+      </field>
+      <field>
+        <in_stream_name>product_name</in_stream_name>
+        <out_stream_name />
+        <trim_type>both</trim_type>
+        <lower_upper>none</lower_upper>
+        <init_cap>no</init_cap>
+        <mask_xml>none</mask_xml>
+        <digits>none</digits>
+        <remove_special_characters>none</remove_special_characters>
+        <padding_type>none</padding_type>
+        <pad_len />
+        <pad_char />
+      </field>
+      <field>
+        <in_stream_name>link</in_stream_name>
+        <out_stream_name />
+        <trim_type>both</trim_type>
+        <lower_upper>none</lower_upper>
+        <init_cap>no</init_cap>
+        <mask_xml>none</mask_xml>
+        <digits>none</digits>
+        <remove_special_characters>none</remove_special_characters>
+        <padding_type>none</padding_type>
+        <pad_len />
+        <pad_char />
+      </field>
+      <field>
+        <in_stream_name>capture_form</in_stream_name>
+        <out_stream_name />
+        <trim_type>both</trim_type>
+        <lower_upper>none</lower_upper>
+        <init_cap>no</init_cap>
+        <mask_xml>none</mask_xml>
+        <digits>none</digits>
+        <remove_special_characters>none</remove_special_characters>
+        <padding_type>none</padding_type>
+        <pad_len />
+        <pad_char />
+      </field>
+    </fields>
+    <distribute>Y</distribute>
+    <copies>1</copies>
+    <GUI>
+      <xloc>240</xloc>
+      <yloc>120</yloc>
+    </GUI>
+    <partitioning>
+      <method>none</method>
+      <schema_name />
+    </partitioning>
+    <attributes />
+  </transform>
+  <transform>
+    <type>ReplaceString</type>
+    <name>Clean Phone</name>
+    <fields>
+      <field>
+        <in_stream_name>phone_number</in_stream_name>
+        <out_stream_name />
+        <use_regex>Y</use_regex>
+        <replace_string>\.0+$</replace_string>
+        <replace_by_string />
+        <set_empty_string>N</set_empty_string>
+        <replace_field_by_string />
+        <whole_word>N</whole_word>
+        <case_sensitive>N</case_sensitive>
+        <is_unicode>N</is_unicode>
+      </field>
+    </fields>
+    <distribute>Y</distribute>
+    <copies>1</copies>
+    <GUI>
+      <xloc>400</xloc>
+      <yloc>120</yloc>
+    </GUI>
+    <partitioning>
+      <method>none</method>
+      <schema_name />
+    </partitioning>
+    <attributes />
+  </transform>
+  <transform>
+    <type>FilterRows</type>
+    <name>Validate Data Code</name>
+    <compare>
+      <condition>
+        <negated>N</negated>
+        <operator>-</operator>
+        <leftvalue>data_code</leftvalue>
+        <function>IS NOT NULL</function>
+        <rightvalue />
+        <conditions />
+      </condition>
+    </compare>
+    <send_true_to>Sort by Data Code</send_true_to>
+    <send_false_to>Reject Missing Code</send_false_to>
+    <distribute>Y</distribute>
+    <copies>1</copies>
+    <GUI>
+      <xloc>560</xloc>
+      <yloc>120</yloc>
+    </GUI>
+    <partitioning>
+      <method>none</method>
+      <schema_name />
+    </partitioning>
+    <attributes />
+  </transform>
+  <transform>
+    <type>TextFileOutput</type>
+    <name>Reject Missing Code</name>
+    <compression>None</compression>
+    <create_parent_folder>Y</create_parent_folder>
+    <separator>,</separator>
+    <enclosure>"</enclosure>
+    <enclosure_forced>N</enclosure_forced>
+    <enclosure_fix_disabled>N</enclosure_fix_disabled>
+    <header>N</header>
+    <footer>N</footer>
+    <format>UNIX</format>
+    <encoding>UTF-8</encoding>
+    <endedLine />
+    <fileNameInField>N</fileNameInField>
+    <fileNameField />
+    <ignore_fields>N</ignore_fields>
+    <file>
+      <name>${PROJECT_HOME}/logs/rejects_luneva_orders</name>
+      <do_not_open_new_file_init>Y</do_not_open_new_file_init>
+      <extension>log</extension>
+      <append>Y</append>
+      <split>N</split>
+      <haspartno>N</haspartno>
+      <add_date>N</add_date>
+      <add_time>N</add_time>
+      <SpecifyFormat>N</SpecifyFormat>
+      <date_time_format />
+      <add_to_result_filenames>N</add_to_result_filenames>
+      <pad>N</pad>
+      <do_not_right_pad>N</do_not_right_pad>
+      <fast_dump>N</fast_dump>
+      <splitevery />
+    </file>
+    <fields>
+      <field>
+        <name>batch_id</name>
+        <type>String</type>
+        <format />
+        <length>-1</length>
+        <precision>-1</precision>
+        <currency />
+        <decimal />
+        <group />
+        <nullif />
+        <trim_type>none</trim_type>
+        <roundingType>half_even</roundingType>
+      </field>
+      <field>
+        <name>source_file</name>
+        <type>String</type>
+        <format />
+        <length>-1</length>
+        <precision>-1</precision>
+        <currency />
+        <decimal />
+        <group />
+        <nullif />
+        <trim_type>none</trim_type>
+        <roundingType>half_even</roundingType>
+      </field>
+      <field>
+        <name>source_sheet</name>
+        <type>String</type>
+        <format />
+        <length>-1</length>
+        <precision>-1</precision>
+        <currency />
+        <decimal />
+        <group />
+        <nullif />
+        <trim_type>none</trim_type>
+        <roundingType>half_even</roundingType>
+      </field>
+      <field>
+        <name>source_row</name>
+        <type>Integer</type>
+        <format />
+        <length>-1</length>
+        <precision>-1</precision>
+        <currency />
+        <decimal />
+        <group />
+        <nullif />
+        <trim_type>none</trim_type>
+        <roundingType>half_even</roundingType>
+      </field>
+      <field>
+        <name>data_code</name>
+        <type>String</type>
+        <format />
+        <length>-1</length>
+        <precision>-1</precision>
+        <currency />
+        <decimal />
+        <group />
+        <nullif />
+        <trim_type>none</trim_type>
+        <roundingType>half_even</roundingType>
+      </field>
+    </fields>
+    <distribute>Y</distribute>
+    <copies>1</copies>
+    <GUI>
+      <xloc>560</xloc>
+      <yloc>240</yloc>
+    </GUI>
+    <partitioning>
+      <method>none</method>
+      <schema_name />
+    </partitioning>
+    <attributes />
+  </transform>
+  <transform>
+    <type>SortRows</type>
+    <name>Sort by Data Code</name>
+    <fields>
+      <field>
+        <name>data_code</name>
+        <ascending>Y</ascending>
+        <case_sensitive>N</case_sensitive>
+        <collator_enabled>N</collator_enabled>
+        <collator_strength>0</collator_strength>
+        <presorted>N</presorted>
+      </field>
+      <field>
+        <name>source_row</name>
+        <ascending>N</ascending>
+        <case_sensitive>N</case_sensitive>
+        <collator_enabled>N</collator_enabled>
+        <collator_strength>0</collator_strength>
+        <presorted>N</presorted>
+      </field>
+    </fields>
+    <directory>${java.io.tmpdir}</directory>
+    <sort_prefix>out</sort_prefix>
+    <sort_size>5000</sort_size>
+    <free_memory />
+    <unique_rows>N</unique_rows>
+    <compress>N</compress>
+    <distribute>Y</distribute>
+    <copies>1</copies>
+    <GUI>
+      <xloc>740</xloc>
+      <yloc>120</yloc>
+    </GUI>
+    <partitioning>
+      <method>none</method>
+      <schema_name />
+    </partitioning>
+    <attributes />
+  </transform>
+  <transform>
+    <type>Unique</type>
+    <name>Deduplicate</name>
+    <count_rows>N</count_rows>
+    <count_field />
+    <fields>
+      <field>
+        <name>data_code</name>
+        <case_insensitive>N</case_insensitive>
+      </field>
+    </fields>
+    <reject_duplicate_row>N</reject_duplicate_row>
+    <error_description />
+    <distribute>Y</distribute>
+    <copies>1</copies>
+    <GUI>
+      <xloc>900</xloc>
+      <yloc>120</yloc>
+    </GUI>
+    <partitioning>
+      <method>none</method>
+      <schema_name />
+    </partitioning>
+    <attributes />
+  </transform>
+  <transform>
+    <name>Insert luneva_orders</name>
     <type>InsertUpdate</type>
     <distribute>Y</distribute>
     <copies>1</copies>
-    <partitioning><method>none</method><schema_name/></partitioning>
+    <partitioning>
+      <method>none</method>
+      <schema_name />
+    </partitioning>
     <connection>business_db</connection>
     <commit>500</commit>
-    <update_bypassed>N</update_bypassed>
+    <update_bypassed>Y</update_bypassed>
     <lookup>
       <schema>public</schema>
-      <table>luneva_18_orders</table>
+      <table>luneva_orders</table>
       <key>
         <name>data_code</name>
         <field>data_code</field>
         <condition>=</condition>
-        <name2/>
+        <name2 />
       </key>
-      <value><name>data_code</name><rename>data_code</rename><update>N</update></value>
-      <value><name>order_at</name><rename>order_at</rename><update>Y</update></value>
-      <value><name>customer_name</name><rename>customer_name</rename><update>Y</update></value>
-      <value><name>phone_number</name><rename>phone_number</rename><update>Y</update></value>
-      <value><name>address</name><rename>address</rename><update>Y</update></value>
-      <value><name>classification</name><rename>classification</rename><update>Y</update></value>
-      <value><name>order_details</name><rename>order_details</rename><update>Y</update></value>
-      <value><name>notes</name><rename>notes</rename><update>Y</update></value>
-      <value><name>ads_staff_name</name><rename>ads_staff_name</rename><update>Y</update></value>
-      <value><name>product_name</name><rename>product_name</rename><update>Y</update></value>
-      <value><name>link</name><rename>link</rename><update>Y</update></value>
-      <value><name>capture_form</name><rename>capture_form</rename><update>Y</update></value>
-      <value><name>source_file</name><rename>source_file</rename><update>Y</update></value>
-      <value><name>source_sheet</name><rename>source_sheet</rename><update>Y</update></value>
+      <value>
+        <name>dataset</name>
+        <rename>dataset</rename>
+        <update>Y</update>
+      </value>
+      <value>
+        <name>data_code</name>
+        <rename>data_code</rename>
+        <update>N</update>
+      </value>
+      <value>
+        <name>order_at</name>
+        <rename>order_at</rename>
+        <update>Y</update>
+      </value>
+      <value>
+        <name>customer_name</name>
+        <rename>customer_name</rename>
+        <update>Y</update>
+      </value>
+      <value>
+        <name>phone_number</name>
+        <rename>phone_number</rename>
+        <update>Y</update>
+      </value>
+      <value>
+        <name>address</name>
+        <rename>address</rename>
+        <update>Y</update>
+      </value>
+      <value>
+        <name>classification</name>
+        <rename>classification</rename>
+        <update>Y</update>
+      </value>
+      <value>
+        <name>order_details</name>
+        <rename>order_details</rename>
+        <update>Y</update>
+      </value>
+      <value>
+        <name>notes</name>
+        <rename>notes</rename>
+        <update>Y</update>
+      </value>
+      <value>
+        <name>ads_staff_name</name>
+        <rename>ads_staff_name</rename>
+        <update>Y</update>
+      </value>
+      <value>
+        <name>product_name</name>
+        <rename>product_name</rename>
+        <update>Y</update>
+      </value>
+      <value>
+        <name>link</name>
+        <rename>link</rename>
+        <update>Y</update>
+      </value>
+      <value>
+        <name>capture_form</name>
+        <rename>capture_form</rename>
+        <update>Y</update>
+      </value>
+      <value>
+        <name>source_file</name>
+        <rename>source_file</rename>
+        <update>Y</update>
+      </value>
+      <value>
+        <name>source_sheet</name>
+        <rename>source_sheet</rename>
+        <update>Y</update>
+      </value>
     </lookup>
-    <attributes/>
-    <GUI><xloc>420</xloc><yloc>260</yloc></GUI>
+    <attributes />
+    <GUI>
+      <xloc>1080</xloc>
+      <yloc>120</yloc>
+    </GUI>
   </transform>
-
-  <transform_error_handling/>
-  <attributes/>
+  <transform_error_handling />
+  <attributes />
 </pipeline>

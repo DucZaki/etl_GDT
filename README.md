@@ -9,20 +9,17 @@ Hệ thống ETL tự động đồng bộ dữ liệu đơn hàng **LUNEVA 16**
 ```text
 Google Drive (LUNEVA 16 & LUNEVA 18, sheet LadiPageMP / LadiPageGD)
   └─► Apache Hop Workflow (workflows/main_etl.hwf)
-        ├─► Check Staging Initialized (TABLE_EXISTS trên Staging DB: public.stg_luneva_16)
-        │     ├─► [Chưa có] Init Staging Schema (sql/staging/01_init_staging.sql, bật RLS)
-        │     └─► [Đã có]   Bỏ qua Init Staging Schema
-        ├─► 1. Fetch Drive -> CSV (etl.cli fetch-drive: tải Excel, mapping cột động, so row_hash gắn cờ NEW / UPDATED / UNCHANGED)
-        ├─► 2. Stage & Validate (pipelines/01_stage_and_validate.hpl: chỉ giữ NEW/UPDATED -> chuẩn hóa -> khử trùng -> Upsert Staging DB; thiếu Data Code ghi logs/rejects_*.log)
-        ├─► 3. Staging -> Business (pipelines/02_staging_to_business.hpl: chỉ đọc NEW/UPDATED -> Insert/Update vào luneva_16_orders & luneva_18_orders)
-        ├─► Mark Staging Synced (cập nhật sync_flag = 'UNCHANGED' trên Staging DB)
-        └─► 4. Cleanup Temp CSV (khi có lỗi ghi logs/etl_errors.log; Business DB không lưu bảng log)
+        ├─► 1. Fetch Drive -> CSV (etl.cli fetch-drive: tải Excel, mapping cột động, đối chiếu data_code gắn cờ NEW / UNCHANGED)
+        │     └─► lưu CSV lại tại data/incoming/<batch_id>/luneva_orders.csv và schema_drift.csv (không xoá sau khi chạy)
+        ├─► 2. Stage & Validate (pipelines/01_stage_and_validate.hpl: chỉ giữ NEW -> nạp dữ liệu thô vào stg_luneva_orders; thiếu Data Code ghi logs/rejects_luneva_orders.log)
+        ├─► 3. Staging -> Business (pipelines/02_staging_to_business.hpl: đọc NEW từ stg_luneva_orders -> chuẩn hóa -> kiểm tra -> khử trùng -> Insert vào luneva_orders)
+        └─► Mark Staging Synced (cập nhật sync_flag = 'UNCHANGED' trên Staging DB; lỗi ở bất kỳ bước nào ghi logs/etl_errors.log)
 ```
 
 ### Điểm nổi bật
 - **Mapping cột động (`config/mapping.yml`)**: tự nhận diện khi file Drive đảo cột, đổi tên cột (`aliases` + fuzzy matching), hoặc thêm cột thừa; giữ chặt quy tắc chỉ đọc đúng cột `"Capture Form"`.
-- **Chỉ chuẩn hóa & nạp dữ liệu thay đổi**: so sánh `row_hash` (SHA-256) theo khóa `data_code` với Staging DB; dòng `UNCHANGED` bị lọc bỏ ngay đầu pipeline Hop.
-- **Bảo mật & sạch sẽ**: Business DB chỉ chứa 2 bảng đích (`luneva_16_orders`, `luneva_18_orders`); toàn bộ bảng trên Staging DB & Business DB đều bật Row Level Security (RLS); log lỗi chỉ ghi ra file `logs/etl_errors.log` và `logs/rejects_*.log` khi phát sinh lỗi.
+- **Chỉ xử lý & nạp dữ liệu mới (`NEW`)**: đối chiếu `data_code` với `stg_luneva_orders`; dòng đã tồn tại (`UNCHANGED`) bị bỏ qua ngay đầu pipeline Hop.
+- **Bảo mật & sạch sẽ**: Business DB chỉ chứa 1 bảng đích gộp (`luneva_orders`); Staging DB chứa bảng gộp thô (`stg_luneva_orders`), `stg_schema_drift`, `stg_file_state`; toàn bộ bảng trên Staging DB & Business DB đều bật Row Level Security (RLS); log lỗi chỉ ghi ra file `logs/etl_errors.log` và `logs/rejects_*.log` khi phát sinh lỗi.
 
 ---
 
@@ -105,6 +102,7 @@ Gửi header `X-API-Key: <API_KEY>` cho các endpoint `/api/*`:
 - `POST /api/v1/etl/trigger` — Trigger chạy `workflows/main_etl.hwf` (body tùy chọn `{"wait": true}`)
 - `GET /api/v1/etl/trigger/status` — Xem trạng thái lượt trigger gần nhất
 - `GET /api/v1/summary` — Thống kê số dòng hiện có trên Business DB & Staging DB
+- `GET /api/v1/orders` / `GET /api/v1/orders/<data_code>` — Tra cứu đơn hàng gộp (hỗ trợ lọc `?dataset=luneva_16|luneva_18`)
 - `GET /api/v1/luneva-16` / `GET /api/v1/luneva-16/<data_code>` — Tra cứu đơn LUNEVA 16
 - `GET /api/v1/luneva-18` / `GET /api/v1/luneva-18/<data_code>` — Tra cứu đơn LUNEVA 18
 - `GET /api/v1/etl/errors` — Đọc log lỗi từ `logs/etl_errors.log`

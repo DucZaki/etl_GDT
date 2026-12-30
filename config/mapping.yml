@@ -11,7 +11,7 @@ settings:
 datasets:
   luneva_16:
     file_pattern: '(?i)\bluneva[\s_-]*16\b.*\.xlsx$'
-    business_table: luneva_16_orders
+    business_table: luneva_orders
     key_column: data_code
     columns:
       - target: data_code
@@ -51,7 +51,7 @@ datasets:
 
   luneva_18:
     file_pattern: '(?i)\bluneva[\s_-]*18\b.*\.xlsx$'
-    business_table: luneva_18_orders
+    business_table: luneva_orders
     key_column: data_code
     columns:
       - target: data_code

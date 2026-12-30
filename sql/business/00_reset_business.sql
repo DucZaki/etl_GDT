@@ -3,6 +3,7 @@
 -- =============================================================================
 
 DROP TABLE IF EXISTS
+    public.luneva_orders,
     public.luneva_16_orders,
     public.luneva_18_orders,
     public.etl_run_log,

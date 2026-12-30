@@ -1,4 +1,4 @@
-"""Minimal Python helper for Hybrid ETL: download Drive files, map headers, flag NEW/UPDATED/UNCHANGED."""
+"""Minimal Python helper for Hybrid ETL: download Drive files, map headers, flag NEW/UNCHANGED."""
 from __future__ import annotations
 
 import csv
@@ -16,6 +16,21 @@ from etl.drive import download_to_path, list_folder_files
 from etl.logger import get_logger
 from etl.mapping import is_whitelisted_sheet, load_mapping, match_dataset_for_filename, resolve_headers
 
+UNIFIED_TARGET_COLS = (
+    "data_code",
+    "order_at",
+    "customer_name",
+    "phone_number",
+    "address",
+    "classification",
+    "order_details",
+    "notes",
+    "ads_staff_name",
+    "product_name",
+    "link",
+    "capture_form",
+)
+
 
 def _csv_val(val: Any, col: str) -> str:
     if val is None:
@@ -32,10 +47,16 @@ def _row_hash(values: list[str]) -> str:
     return hashlib.sha256("\x1f".join(values).encode("utf-8")).hexdigest()
 
 
-def _load_existing_hashes(stg_conn, table_name: str) -> dict[str, str]:
+def _load_last_source_rows(stg_conn, table_name: str) -> dict[tuple[str, str], int]:
     with stg_conn.cursor() as cur:
-        cur.execute(f"SELECT data_code, row_hash FROM public.{table_name};")
-        return {code: (rhash or "") for code, rhash in cur.fetchall() if code}
+        cur.execute(
+            f"""
+            SELECT dataset, source_sheet, COALESCE(MAX(source_row), 1)
+              FROM public.{table_name}
+             GROUP BY dataset, source_sheet;
+            """
+        )
+        return {(ds, sheet): int(max_row) for ds, sheet, max_row in cur.fetchall()}
 
 
 def reset_all(settings: Settings) -> dict[str, Any]:
@@ -44,8 +65,8 @@ def reset_all(settings: Settings) -> dict[str, Any]:
     try:
         with stg.cursor() as cur:
             cur.execute(
-                "DROP TABLE IF EXISTS public.stg_luneva_16, public.stg_luneva_18, "
-                "public.stg_schema_drift, public.stg_file_state CASCADE;"
+                "DROP TABLE IF EXISTS public.stg_luneva_orders, public.stg_luneva_16, "
+                "public.stg_luneva_18, public.stg_schema_drift, public.stg_file_state CASCADE;"
             )
         stg.commit()
     finally:
@@ -61,7 +82,7 @@ def reset_all(settings: Settings) -> dict[str, Any]:
 
 
 def fetch_drive_to_csv(settings: Settings, batch_id: str) -> dict[str, Any]:
-    """Download LUNEVA 16 & 18, map dynamic headers, flag NEW/UPDATED/UNCHANGED vs Staging DB."""
+    """Download LUNEVA 16 & 18, map dynamic headers, flag NEW/UNCHANGED vs unified Staging DB."""
     log = get_logger("etl.drive_export", settings.log_level)
     cfg = load_mapping()
     files = list_folder_files(settings.drive_folder_id or cfg.drive_folder_id, settings.google_api_key)
@@ -76,10 +97,7 @@ def fetch_drive_to_csv(settings: Settings, batch_id: str) -> dict[str, Any]:
 
     stg = connect_db(settings.staging_db)
     try:
-        existing_by_ds = {
-            "luneva_16": _load_existing_hashes(stg, "stg_luneva_16"),
-            "luneva_18": _load_existing_hashes(stg, "stg_luneva_18"),
-        }
+        last_rows = _load_last_source_rows(stg, "stg_luneva_orders")
     finally:
         stg.close()
 
@@ -87,19 +105,29 @@ def fetch_drive_to_csv(settings: Settings, batch_id: str) -> dict[str, Any]:
     counts: dict[str, dict[str, int]] = {}
     file_states: list[tuple] = []
 
-    for df, spec in matched:
-        xlsx_path, file_hash, size_bytes = download_to_path(df, out_dir)
-        file_states.append((df.file_id, df.name, spec.name, file_hash, size_bytes))
-        csv_path = out_dir / f"{spec.name}.csv"
-        header_cols = ["batch_id", "source_file", "source_sheet", "source_row", *spec.target_names, "row_hash", "sync_flag"]
-        existing = existing_by_ds.get(spec.name, {})
-        ds_counts = {"NEW": 0, "UPDATED": 0, "UNCHANGED": 0}
+    csv_path = out_dir / "luneva_orders.csv"
+    header_cols = [
+        "batch_id",
+        "dataset",
+        "source_file",
+        "source_sheet",
+        "source_row",
+        *UNIFIED_TARGET_COLS,
+        "row_hash",
+        "sync_flag",
+    ]
 
-        wb = load_workbook(xlsx_path, read_only=True, data_only=True)
-        try:
-            with csv_path.open("w", newline="", encoding="utf-8") as fh:
-                writer = csv.writer(fh)
-                writer.writerow(header_cols)
+    with csv_path.open("w", newline="", encoding="utf-8") as fh:
+        writer = csv.writer(fh)
+        writer.writerow(header_cols)
+
+        for df, spec in matched:
+            xlsx_path, file_hash, size_bytes = download_to_path(df, out_dir)
+            file_states.append((df.file_id, df.name, spec.name, file_hash, size_bytes))
+            ds_counts = {"NEW": 0, "UNCHANGED": 0}
+
+            wb = load_workbook(xlsx_path, read_only=True, data_only=True)
+            try:
                 sheets_ok = 0
                 for sname in wb.sheetnames:
                     if not is_whitelisted_sheet(cfg, sname):
@@ -115,36 +143,31 @@ def fetch_drive_to_csv(settings: Settings, batch_id: str) -> dict[str, Any]:
                             batch_id, spec.name, df.name, sname,
                             ev.drift_type, ev.source_column or "", ev.target_column or "", ev.message,
                         ])
+                    last_row = last_rows.get((spec.name, sname), 1)
                     for rnum, row in enumerate(rows, start=2):
                         if not any(v is not None and str(v).strip() != "" for v in row):
                             continue
+                        if rnum <= last_row:
+                            ds_counts["UNCHANGED"] += 1
+                            continue
                         mapped = res.extract_mapped_row(row)
-                        vals = [_csv_val(mapped.get(c), c) for c in spec.target_names]
+                        vals = [_csv_val(mapped.get(c), c) for c in UNIFIED_TARGET_COLS]
                         rhash = _row_hash(vals)
-                        code = vals[0]
-                        if not code or code not in existing:
-                            flag = "NEW"
-                        elif existing[code] != rhash:
-                            flag = "UPDATED"
-                        else:
-                            flag = "UNCHANGED"
-                        ds_counts[flag] += 1
-                        if flag != "UNCHANGED":
-                            writer.writerow([batch_id, df.name, sname, rnum, *vals, rhash, flag])
+                        ds_counts["NEW"] += 1
+                        writer.writerow([batch_id, spec.name, df.name, sname, rnum, *vals, rhash, "NEW"])
                 if sheets_ok == 0:
                     raise RuntimeError(f"Workbook {df.name} has no whitelisted sheets {cfg.sheet_whitelist}")
-        finally:
-            wb.close()
-        xlsx_path.unlink(missing_ok=True)
-        counts[spec.name] = ds_counts
-        log.info(
-            "Exported %s -> %s (NEW=%d, UPDATED=%d, UNCHANGED=%d)",
-            df.name,
-            csv_path.name,
-            ds_counts["NEW"],
-            ds_counts["UPDATED"],
-            ds_counts["UNCHANGED"],
-        )
+            finally:
+                wb.close()
+            xlsx_path.unlink(missing_ok=True)
+            counts[spec.name] = ds_counts
+            log.info(
+                "Exported %s -> %s (NEW=%d, UNCHANGED=%d)",
+                df.name,
+                csv_path.name,
+                ds_counts["NEW"],
+                ds_counts["UNCHANGED"],
+            )
 
     with (out_dir / "schema_drift.csv").open("w", newline="", encoding="utf-8") as fh:
         w = csv.writer(fh)
